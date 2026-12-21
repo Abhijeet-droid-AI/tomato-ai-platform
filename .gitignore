@@ -1,0 +1,48 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# node
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+
+# test artifacts
+playwright-report/
+test-results/
+tests/load/results/
+docs/screenshots/tmp/
+
+# local data
+data/
+*.sqlite
+*.db
+seed_keys.txt
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.dev-admin-password

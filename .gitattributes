@@ -1,0 +1,16 @@
+# Normalize line endings so Docker, shells and Python see LF everywhere.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+
+# Keep generated lockfiles as-is
+uv.lock text eol=lf
+apps/admin-web/package-lock.json text eol=lf
+
+*.bat text eol=crlf
+*.ps1 text eol=crlf

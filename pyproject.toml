@@ -1,0 +1,87 @@
+[project]
+name = "tomato-nexus"
+version = "0.1.0"
+description = "Tomato Nexus — enterprise AI gateway, governance and observability platform"
+requires-python = ">=3.12,<3.13"
+readme = "README.md"
+license = { text = "Proprietary" }
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = [
+  "packages/common",
+  "packages/database",
+  "packages/shared-contracts",
+  "services/gateway",
+  "services/control-plane",
+  "services/trace-worker",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=6.0",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "pre-commit>=4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["packages", "services", "apps", "tests"]
+extend-exclude = ["apps/admin-web", "packages/database/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF", "C4", "PT"]
+ignore = [
+  "S101",    # assert in tests
+  "B008",    # FastAPI Depends() in defaults is idiomatic
+  "SIM117",  # nested with is clearer in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311", "PT011"]
+"**/alembic/env.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["nexus_common", "nexus_database", "nexus_contracts"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "packages/common:packages/database:packages/shared-contracts"
+files = ["packages", "services", "tests", "scripts"]
+exclude = "(alembic/versions|node_modules)"
+strict = true
+warn_unused_ignores = true
+disallow_any_generics = true
+no_implicit_reexport = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["pgvector.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: needs Postgres/Redis",
+  "contract: evaluator contract test",
+  "chaos: fault injection",
+  "security: security probe",
+  "e2e: browser end to end",
+  "real_provider: calls a real LLM provider, costs money",
+  "load: load test helper",
+]
+
+[tool.coverage.run]
+source = ["packages", "services", "apps/refund-agent"]
+branch = true
+omit = ["*/alembic/*", "*/tests/*"]
