@@ -67,6 +67,12 @@ class UnknownParameterError(InvalidRequestError):
     code = "unknown_parameter"
 
 
+class PayloadTooLargeError(NexusError):
+    http_status = 413
+    error_type = ERROR_TYPE_INVALID_REQUEST
+    code = "request_too_large"
+
+
 class UnsupportedFeatureError(InvalidRequestError):
     code = "unsupported_feature"
 
@@ -118,14 +124,58 @@ class PolicyViolationError(NexusError):
 
 
 class ProviderError(NexusError):
+    """Upstream failure. `retryable` drives the resilience policy in Milestone 3."""
+
     http_status = 502
     error_type = ERROR_TYPE_PROVIDER
     code = "provider_error"
+    retryable = False
 
 
 class ProviderAuthError(ProviderError):
     http_status = 502
     code = "provider_auth_error"
+    retryable = False
+
+
+class ProviderBadRequestError(ProviderError):
+    """The provider rejected the request body. Retrying the same body cannot help."""
+
+    http_status = 400
+    error_type = ERROR_TYPE_INVALID_REQUEST
+    code = "provider_bad_request"
+    retryable = False
+
+
+class ProviderRateLimitError(ProviderError):
+    http_status = 429
+    error_type = ERROR_TYPE_RATE_LIMIT
+    code = "provider_rate_limited"
+    retryable = True
+
+
+class ProviderTimeoutError(ProviderError):
+    http_status = 504
+    code = "provider_timeout"
+    retryable = True
+
+
+class ProviderConnectionError(ProviderError):
+    http_status = 502
+    code = "provider_connection_error"
+    retryable = True
+
+
+class ProviderUnavailableError(ProviderError):
+    """Provider returned 5xx. Retryable by policy in a later milestone."""
+
+    http_status = 502
+    code = "provider_unavailable"
+    retryable = True
+
+
+class ModelNotFoundError(InvalidRequestError):
+    code = "model_not_found"
 
 
 class AllProvidersUnavailableError(NexusError):
