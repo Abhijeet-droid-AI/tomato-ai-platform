@@ -82,12 +82,16 @@ class Settings(BaseSettings):
     circuit_breaker_window_seconds: int = 60
     circuit_breaker_cooldown_seconds: int = 30
     circuit_breaker_half_open_max_probes: int = 1
+    circuit_breaker_probe_ttl_seconds: int = 10
     provider_timeout_seconds: float = 30.0
     provider_connect_timeout_seconds: float = 5.0
     max_provider_attempts: int = 3
     max_request_deadline_seconds: float = 60.0
     retry_base_delay_ms: int = 200
     retry_max_delay_ms: int = 4000
+    retry_jitter_ratio: Annotated[float, Field(ge=0.0, le=1.0)] = 0.5
+    stream_first_delta_timeout_seconds: float = 10.0
+    routing_latency_window_minutes: int = 15
 
     # budgets
     budget_reservation_ttl_seconds: int = 120
