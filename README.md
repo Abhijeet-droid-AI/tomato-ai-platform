@@ -6,12 +6,27 @@ Tomato Nexus is an internal AI infrastructure platform. It puts one OpenAI-compa
 of OpenAI and Google Gemini, with central routing, failover, budgets, rate limits, PII protection,
 prompt versioning, evaluations and observability.
 
-> **Status: Milestone 1 (foundation).** The stack builds, starts and reports health. The chat
-> completion endpoint, provider adapters, routing, budgets, cache, prompts, evaluations and the
-> refund agent arrive in Milestones 2–8. No request can be sent to a model yet.
+> **Status: Milestone 3 (routing and resilience).** OpenAI and Gemini adapters, `/v1/chat/completions`
+> with SSE streaming and tool calls, API-key auth, `/v1/models`, the gated evaluator hooks, the
+> `cheapest`/`fastest`/`best_quality` policies, retries with backoff, cross-provider fallback, request
+> deadlines and a Redis circuit breaker work. Budgets, rate limits, cache and guardrails arrive in
+> Milestone 4. Real-provider calls need keys in `.env`.
 
 ## What works today
 
+- OpenAI-compatible gateway: `POST /v1/chat/completions` (streaming and non-streaming, tools,
+  `response_format` pass-through), `GET /v1/models`, bearer API-key auth against Postgres.
+- Provider adapters over HTTPX for OpenAI and Google Gemini, with one normalized request/response
+  and one error taxonomy. Adapters classify retryable vs non-retryable failures.
+- Routing: eligibility filter, team policy from `routing_policies` (default row as fallback),
+  ordered candidate list. `cheapest` uses the estimated cost at the current pricing version,
+  `fastest` uses observed p50 latency (defaults until traces exist), `best_quality` uses the
+  catalog quality rank.
+- Resilience: one retry per candidate with exponential backoff and jitter, `Retry-After` honouring,
+  per-attempt timeout plus an overall request deadline, cross-provider fallback, and a Redis circuit
+  breaker with a half-open probe lease. Streaming falls back only before the first delta.
+- Evaluator hooks behind `ENABLE_EVAL_HOOKS=true`: `POST /api/eval/team`, `GET /api/eval/providers`,
+  and the request-scoped `X-Tomato-Chaos: fail-provider=<name>` header.
 - Monorepo with three backend services (gateway, control plane, trace worker) and the admin portal.
 - PostgreSQL 16 + pgvector schema (29 tables) created by Alembic, plus an idempotent seed for
   providers, models, pricing and a bootstrap admin.
@@ -36,6 +51,28 @@ make up                   # build and start the full stack
 ```
 
 Open http://localhost:8090. Service status: http://localhost:8090/status.
+
+### Send a request
+
+```bash
+# 1. Mint a team key (only works when ENABLE_EVAL_HOOKS=true)
+curl -X POST http://127.0.0.1:8100/api/eval/team \
+  -H "Content-Type: application/json" -d '{"rpm": 60, "budget_inr": 100}'
+
+# 2. Non-streaming completion
+curl http://127.0.0.1:8100/v1/chat/completions \
+  -H "Authorization: Bearer tmx_..." -H "Content-Type: application/json" \
+  -d '{"model": "auto", "messages": [{"role": "user", "content": "Hello"}]}'
+
+# 3. Streaming (SSE, ends with data: [DONE])
+curl -N http://127.0.0.1:8100/v1/chat/completions \
+  -H "Authorization: Bearer tmx_..." -H "Content-Type: application/json" \
+  -d '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hi"}]}'
+```
+
+The official OpenAI SDK also works: set `base_url` to `http://127.0.0.1:8100/v1` and `api_key` to
+the team key. Unknown top-level request fields are rejected with `400 unknown_parameter` on purpose,
+so a typo never silently changes behavior.
 
 Ports (chosen because 5432/8000/8080 are reserved on some Windows hosts):
 
@@ -94,8 +131,15 @@ docs/                    architecture, database, API contracts, ADRs, planning
 
 ## Known limitations (current milestone)
 
-- `/v1/chat/completions` is not implemented yet; the gateway returns 404.
-- `/api/eval/*` endpoints are not implemented yet.
+- `fastest` has no latency history until the trace pipeline writes `provider_attempts` (Milestone 5),
+  so it ranks by provider defaults. `best_quality` uses the catalog quality rank, not evaluation
+  scores (Milestone 6).
+- Circuit-breaker state is per provider+model. A provider-wide outage opens one circuit per model.
+- No budget reservation, rate limit, cache or PII redaction yet (Milestone 4). Usage is reported in
+  the response but not written to `usage_ledger` until the budget path exists.
+- Real OpenAI and Gemini calls need `OPENAI_API_KEY` and `GEMINI_API_KEY`. Without them the gateway
+  returns `503 all_providers_unavailable`; the tests use fake and stub providers instead.
+- Only text content parts are supported. Image parts and `n > 1` return `400 unsupported_feature`.
 - The portal has no authentication (arrives with Milestone 7); it only shows public health.
 - The trace worker runs the lag monitor only; it does not consume events until Milestone 5.
 - The semantic cache, guardrails, prompts, evaluations and refund agent are not built.

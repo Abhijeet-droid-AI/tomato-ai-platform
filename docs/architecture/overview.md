@@ -182,6 +182,12 @@ flowchart TB
 Explicit model requests keep that model as the first candidate and use the policy only for
 fallback. `model: "auto"` and unknown names use the policy from the start.
 
+Implementation (Milestone 3): `nexus_gateway/routing/eligibility.py` (configured provider, chaos
+exclusion, capability filter), `routing/policies.py` (ordering), `routing/stats.py` (p50 from
+`provider_attempts`), `routing/resolver.py` (ordered candidate list), `policy_store.py` (team policy
+with the global default row), `resilience/executor.py` (attempts), `resilience/backoff.py` (delay),
+`resilience/breaker.py` + `resilience/breaker.lua` (state machine).
+
 ## 8. Circuit-breaker states (Redis Lua, per provider+model)
 
 ```mermaid
@@ -195,7 +201,12 @@ stateDiagram-v2
 
 Only these count as failures: connection errors, timeouts, HTTP 5xx, HTTP 429. HTTP 4xx (other
 than 429), validation errors, blocked-topic and schema-repair failures do **not** count.
-Synthetic chaos failures are tagged and never counted.
+Synthetic chaos failures are tagged and never counted: a chaos-excluded provider never becomes a
+candidate, so it produces no attempt and no breaker record.
+
+Keys: `nexus:cb:<provider>:<model>:state | :failures | :opened_at | :probes`. The probe counter has
+`CIRCUIT_BREAKER_PROBE_TTL_SECONDS` as its lease TTL, so a replica that dies mid-probe releases the
+lease. When Redis is unreachable the gateway logs once and uses per-process counters.
 
 ## 9. Budget reservation sequence
 

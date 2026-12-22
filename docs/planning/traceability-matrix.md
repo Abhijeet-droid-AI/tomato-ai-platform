@@ -10,36 +10,36 @@ the actual path when the milestone lands.
 
 | ID | Requirement | Impl (planned) | Test | Status |
 |---|---|---|---|---|
-| GW-01 | OpenAI-compatible non-streaming completions | `services/gateway/api/chat.py` | `tests/contract/test_openai_sdk.py` | NOT_STARTED |
-| GW-02 | SSE streaming, `[DONE]`, stable ids | `services/gateway/api/streaming.py` | contract + integration | NOT_STARTED |
-| GW-03 | Multi-turn and system messages | `gateway/providers/normalize.py` | unit | NOT_STARTED |
-| GW-04 | Tool definitions, tool_choice, tool results | `gateway/providers/*` | contract + real | NOT_STARTED |
-| GW-05 | Provider-independent finish reasons | `gateway/providers/*` | unit | NOT_STARTED |
-| GW-06 | Usage reporting in response and stream | `gateway/providers/*` | unit + contract | NOT_STARTED |
-| GW-07 | Structured output requests + schema validation | `gateway/guardrails/schema.py` | unit + contract | NOT_STARTED |
-| GW-08 | `model: auto` always supported | `gateway/routing/resolver.py` | unit + contract | NOT_STARTED |
-| GW-09 | Unknown model names routed by policy | `gateway/routing/resolver.py` | unit + contract | NOT_STARTED |
-| GW-10 | Explicit error for unsupported features | `gateway/api/chat.py` | contract | NOT_STARTED |
-| GW-11 | OpenAI Python SDK works unmodified | `services/gateway` | `tests/contract/test_openai_sdk.py` | NOT_STARTED |
+| GW-01 | OpenAI-compatible non-streaming completions | `nexus_gateway/api/v1_chat.py` | `tests/contract/test_openai_sdk.py` | VERIFIED |
+| GW-02 | SSE streaming, `[DONE]`, stable ids | `nexus_gateway/api/v1_chat.py` | `tests/unit/test_chat_endpoint.py`, `tests/contract/test_openai_sdk.py` | VERIFIED |
+| GW-03 | Multi-turn and system messages | `nexus_gateway/normalization.py` | `tests/unit/test_gemini_adapter.py` | VERIFIED |
+| GW-04 | Tool definitions, tool_choice, tool results | `nexus_gateway/providers/*` | unit + contract (real: skipped, no keys) | VERIFIED (stub) |
+| GW-05 | Provider-independent finish reasons | `nexus_gateway/providers/*` | `tests/unit/test_gemini_adapter.py` | VERIFIED |
+| GW-06 | Usage reporting in response and stream | `nexus_gateway/providers/*` | adapter unit tests + SSE usage test | VERIFIED |
+| GW-07 | Structured output requests + schema validation | `nexus_gateway/providers/*` (pass-through) | unit | IN_PROGRESS |
+| GW-08 | `model: auto` always supported | `nexus_gateway/selection.py` | `tests/unit/test_model_selection.py` | VERIFIED |
+| GW-09 | Unknown model names routed by policy | `nexus_gateway/selection.py` | `tests/unit/test_model_selection.py` | VERIFIED |
+| GW-10 | Explicit error for unsupported features | `nexus_gateway/normalization.py` | `tests/unit/test_chat_endpoint.py` | VERIFIED |
+| GW-11 | OpenAI Python SDK works unmodified | `services/gateway` | `tests/contract/test_openai_sdk.py` | VERIFIED |
 | GW-12 | Client disconnect cancels upstream | `gateway/api/streaming.py` | integration | NOT_STARTED |
 
 ## Routing and resilience — 15 pts
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| RT-01 | Cheapest policy with versioned pricing | `gateway/routing/policies/cheapest.py` | unit | NOT_STARTED |
-| RT-02 | Fastest policy with observed latency + defaults | `gateway/routing/policies/fastest.py` | unit | NOT_STARTED |
-| RT-03 | Best-quality policy | `gateway/routing/policies/quality.py` | unit | NOT_STARTED |
-| RT-04 | Eligibility filtering (all listed dimensions) | `gateway/routing/eligibility.py` | unit | NOT_STARTED |
-| RT-05 | Retry with bounded attempts, backoff, jitter | `gateway/resilience/retry.py` | unit | NOT_STARTED |
-| RT-06 | `Retry-After` respected | `gateway/resilience/retry.py` | unit | NOT_STARTED |
-| RT-07 | Per-attempt timeout + overall deadline | `gateway/resilience/deadline.py` | chaos | NOT_STARTED |
-| RT-08 | Cross-provider fallback | `gateway/resilience/executor.py` | chaos | NOT_STARTED |
-| RT-09 | Distributed breaker CLOSED/OPEN/HALF_OPEN | `gateway/resilience/breaker.py` + Lua | unit + integration | NOT_STARTED |
-| RT-10 | Limited half-open probes across replicas | `gateway/resilience/breaker.lua` | integration | NOT_STARTED |
-| RT-11 | Documented streaming fallback cutoff | `gateway/api/streaming.py` | chaos | NOT_STARTED |
-| RT-12 | Permanent errors not retried | `gateway/resilience/classify.py` | unit | NOT_STARTED |
-| RT-13 | Eval chaos header request-scoped | `gateway/api/chaos.py` | contract | NOT_STARTED |
+| RT-01 | Cheapest policy with versioned pricing | `nexus_gateway/routing/policies.py` | `tests/unit/test_routing_policies.py` | VERIFIED |
+| RT-02 | Fastest policy with observed latency + defaults | `routing/policies.py`, `routing/stats.py` | `tests/unit/test_routing_policies.py` (defaults) | VERIFIED (defaults; p50 path needs M5 data) |
+| RT-03 | Best-quality policy | `routing/policies.py` | `tests/unit/test_routing_policies.py` | VERIFIED (catalog rank) |
+| RT-04 | Eligibility filtering (all listed dimensions) | `routing/eligibility.py` | `tests/unit/test_routing_policies.py` | VERIFIED |
+| RT-05 | Retry with bounded attempts, backoff, jitter | `resilience/executor.py`, `resilience/backoff.py` | `tests/unit/test_resilience_executor.py`, `test_backoff.py` | VERIFIED |
+| RT-06 | `Retry-After` respected | `resilience/backoff.py` | `tests/unit/test_backoff.py`, `test_resilience_executor.py` | VERIFIED |
+| RT-07 | Per-attempt timeout + overall deadline | `resilience/executor.py` | `tests/unit/test_resilience_executor.py` | VERIFIED (deadline); per-attempt `asyncio.timeout` path IMPLEMENTED |
+| RT-08 | Cross-provider fallback | `resilience/executor.py` | `test_resilience_executor.py`, `tests/chaos/test_stream_fallback.py` | VERIFIED |
+| RT-09 | Distributed breaker CLOSED/OPEN/HALF_OPEN | `resilience/breaker.py` + `breaker.lua` | `test_circuit_breaker.py`, `tests/integration/test_breaker_redis.py` | VERIFIED |
+| RT-10 | Limited half-open probes across replicas | `resilience/breaker.lua` | `tests/integration/test_breaker_redis.py` | VERIFIED |
+| RT-11 | Documented streaming fallback cutoff | `api/v1_chat.py`, `resilience/executor.py` | `tests/chaos/test_stream_fallback.py` | VERIFIED |
+| RT-12 | Permanent errors not retried | `resilience/classify.py` | `tests/unit/test_resilience_executor.py` | VERIFIED |
+| RT-13 | Eval chaos header request-scoped | `chaos.py`, `routing/resolver.py` | `tests/chaos/test_stream_fallback.py`, `test_chaos_header.py` | VERIFIED |
 
 ## Budgets and limits — 10 pts
 
@@ -161,9 +161,9 @@ the actual path when the milestone lands.
 
 | ID | Requirement | Test | Status |
 |---|---|---|---|
-| EC-01 | `POST /api/eval/team` empty body → 201 `api_key` | `tests/contract/test_eval_contracts.py` | NOT_STARTED |
-| EC-02 | Supplied rpm/budget/blocked_topics applied | same | NOT_STARTED |
-| EC-03 | `GET /api/eval/providers` → exact names | same | NOT_STARTED |
-| EC-04 | Chaos header request-scoped | same | NOT_STARTED |
-| EC-05 | Chaos header inactive when hooks disabled | same | NOT_STARTED |
-| EC-06 | Eval endpoints unavailable when hooks disabled | same | NOT_STARTED |
+| EC-01 | `POST /api/eval/team` empty body → 201 `api_key` | `tests/contract/test_eval_contracts.py` | VERIFIED |
+| EC-02 | Supplied rpm/budget/blocked_topics applied | `tests/contract/test_eval_contracts.py` | VERIFIED |
+| EC-03 | `GET /api/eval/providers` → exact names | `tests/contract/test_eval_contracts.py` | VERIFIED (empty list without keys) |
+| EC-04 | Chaos header request-scoped | `tests/unit/test_chaos_header.py` | VERIFIED |
+| EC-05 | Chaos header inactive when hooks disabled | `tests/contract/test_eval_contracts.py` | VERIFIED |
+| EC-06 | Eval endpoints unavailable when hooks disabled | `tests/contract/test_eval_contracts.py` | VERIFIED |

@@ -5,7 +5,7 @@ developer approves this plan.
 
 Legend: `[ ]` not started, `[~]` in progress, `[x]` done and verified.
 
-## Milestone 0 — Planning (current)
+## Milestone 0 — Planning (done)
 
 - [x] Inspect workspace, toolchain, git state, credentials presence.
 - [x] Architecture plan (`docs/architecture/overview.md`).
@@ -34,27 +34,53 @@ stack healthy, `/metrics` blocked at the edge).
 Acceptance: `docker compose up --build` starts all services; `alembic upgrade head` applies to an
 empty DB; `/health/ready` reports DB and Redis; `pytest tests/unit` and `npm run build` pass.
 
-## Milestone 2 — Gateway and providers
+## Milestone 2 — Gateway and providers (done; real providers pending keys)
 
 Scope: API-key auth dependency, normalized request/response/stream contracts, `BaseProvider`,
 OpenAI and Gemini adapters over HTTPX (non-stream, stream, tools, usage, error mapping),
 `/v1/chat/completions` including SSE, `/api/eval/team`, `/api/eval/providers`, chaos header
 plumbing (honored by routing in M3), OpenAI Python SDK contract tests, fake-provider harness.
 
+- [x] Strict wire contracts (`nexus_contracts.chat`) and provider-neutral contracts (`provider.py`).
+- [x] `BaseProvider`, `ProviderRegistry`, fake provider, OpenAI and Gemini adapters over HTTPX.
+- [x] Error classification with `retryable`, usage normalization with estimate fallback.
+- [x] API-key auth (SHA-256 lookup, revoked/expired/suspended checks), `/v1/models`.
+- [x] `POST /v1/chat/completions`: non-streaming, SSE with `[DONE]`, tools, `response_format`.
+- [x] `POST /api/eval/team`, `GET /api/eval/providers`, `X-Tomato-Chaos` behind `ENABLE_EVAL_HOOKS`.
+- [x] OpenAI Python SDK contract tests, adapter unit tests, eval contract tests, stub pipeline test.
+
 Acceptance: OpenAI SDK works against the gateway; both real providers answer non-streaming,
 streaming and tool calls with valid keys; contract tests pass; unsupported parameters return a
 documented 400.
 
-## Milestone 3 — Routing and resilience
+Status: SDK, contract, unit and stub-pipeline checks verified on 2026-12-22 (80 passed, 4 skipped
+real-provider tests). Real-provider calls are **not verified**: no API keys in `.env`. Evidence in
+`PROGRESS.md`.
+
+## Milestone 3 — Routing and resilience (done, verified)
 
 Scope: model registry + pricing lookup, eligibility filter, `cheapest` / `fastest` /
 `best_quality` policies, retry policy with backoff+jitter+`Retry-After`, deadlines, fallback,
 Redis circuit breaker with Lua transitions and half-open probe lease, chaos header activation,
 streaming fallback cutoff.
 
+- [x] Eligibility filter: configured provider, catalog enablement, chaos exclusion, capabilities.
+- [x] `cheapest` (estimated request cost), `fastest` (observed p50 or defaults), `best_quality`.
+- [x] Team policy lookup (`routing_policies`, global default row, settings default).
+- [x] Ordered candidate list with explicit-model first and `fallback_policy` ordering.
+- [x] Retry with bounded attempts, exponential backoff, jitter and `Retry-After`.
+- [x] Per-attempt timeout and overall request deadline.
+- [x] Cross-provider fallback; permanent errors stop immediately.
+- [x] Redis breaker (Lua) with half-open probe lease, in-memory equivalent, degraded mode.
+- [x] Chaos header activation in the resolver; no breaker records for chaos-excluded providers.
+- [x] Streaming fallback cutoff after the first delta.
+
 Acceptance: injected 429/500/timeout/connection errors fall back; breaker opens, half-opens and
 recovers; chaos header fails only that request and leaves breaker counters untouched; streaming
 after first token never restarts.
+
+Status: verified on 2026-12-22 with 122 passing tests (3 against real Redis) and live curl checks
+against a stub provider. See `PROGRESS.md`.
 
 ## Milestone 4 — Governance and guardrails
 

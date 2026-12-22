@@ -61,9 +61,15 @@ holds semantic cache embeddings.
 
 ## 6. Current state
 
-Milestone 1 complete and verified on 2026-12-21: monorepo, 29-table schema with migrations and
-seed, three backend services with health and metrics, admin portal shell, Docker/Compose/Nginx,
-CI. The chat endpoint and provider adapters are next (Milestone 2). Evidence in `PROGRESS.md`.
+Milestone 3 complete and verified on 2026-12-22: routing policies (`cheapest`, `fastest`,
+`best_quality`), eligibility filter, team policy lookup, ordered candidates, retries with backoff
+and `Retry-After`, request deadline, cross-provider fallback and a Redis circuit breaker with a
+half-open probe lease. Milestone 2 complete and verified on 2026-12-22: OpenAI-compatible chat
+completions with SSE and tool calls, OpenAI and Gemini adapters over HTTPX, API-key auth, evaluator
+hooks and chaos header. Milestone 1 complete and verified on 2026-12-21: monorepo, 29-table schema
+with migrations and seed, three backend services with health and metrics, admin portal shell,
+Docker/Compose/Nginx, CI. Governance and guardrails are next (Milestone 4).
+Evidence for all milestones is in `PROGRESS.md`.
 
 ## 7. Working agreement
 
