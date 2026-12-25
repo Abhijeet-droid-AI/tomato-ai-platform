@@ -123,6 +123,26 @@ class PolicyViolationError(NexusError):
     code = "policy_violation"
 
 
+class BlockedTopicError(PolicyViolationError):
+    code = "blocked_topic"
+
+
+class SchemaValidationError(NexusError):
+    """Structured output did not match the requested schema after the one repair attempt."""
+
+    http_status = 422
+    error_type = ERROR_TYPE_POLICY
+    code = "schema_validation_failed"
+
+
+class BudgetReservationError(NexusError):
+    """The budget could not be reserved because the row changed underneath the request."""
+
+    http_status = 409
+    error_type = ERROR_TYPE_BUDGET
+    code = "budget_reservation_conflict"
+
+
 class ProviderError(NexusError):
     """Upstream failure. `retryable` drives the resilience policy in Milestone 3."""
 

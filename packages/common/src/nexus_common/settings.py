@@ -98,6 +98,18 @@ class Settings(BaseSettings):
     budget_estimate_chars_per_token: Annotated[int, Field(gt=0)] = 4
     default_max_output_tokens: int = 1024
 
+    # governance
+    rate_limit_enabled: bool = True
+    rate_limit_burst_multiplier: Annotated[float, Field(gt=0.0)] = 1.0
+    budget_enforcement_enabled: bool = True
+    guardrails_enabled: bool = True
+    schema_repair_enabled: bool = True
+    schema_repair_max_output_tokens: Annotated[int, Field(gt=0)] = 1024
+
+    # admin auth
+    admin_jwt_ttl_minutes: Annotated[int, Field(gt=0)] = 720
+    admin_cookie_name: str = "nexus_admin"
+
     # tracing
     trace_stream_name: str = "nexus:traces"
     trace_consumer_group: str = "nexus-trace-workers"
