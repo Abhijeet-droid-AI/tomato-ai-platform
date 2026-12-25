@@ -155,6 +155,14 @@ flowchart LR
   G --> H[Retention job: delete older than 30 days]
 ```
 
+Implementation (Milestone 5): `nexus_contracts/trace.py` (schema version 1),
+`nexus_gateway/tracing/publisher.py` (bounded queue, batch, `MAXLEN ~`, drop counters),
+`nexus_gateway/tracing/recorder.py` (one event per request), `trace-worker/consumer.py`
+(`XREADGROUP`, `XAUTOCLAIM`, dead-letter, trim), `trace-worker/writer.py`
+(`ON CONFLICT DO NOTHING`) and `trace-worker/maintenance.py` (retention, expired cache rows,
+expired reservation sweeper). Analytics read `request_traces` and `usage_ledger` through
+`control-plane/api/analytics.py` and `api/traces.py`.
+
 Durability trade-off: the in-process buffer can lose up to N events on a hard crash or when full.
 This is acceptable for analytics, which is why money is recorded in `usage_ledger` instead.
 If Redis is down, publishes fail into a retry loop with capped backoff and the drop metric rises;
@@ -241,11 +249,18 @@ mutations, `X-Tomato-Cache: bypass`, anything the guardrails flagged, and any re
 namespace hash would change between attempts.
 
 Namespace key (part of the fingerprint and of the pgvector row) is
-`sha256(team_id, prompt_id, prompt_version, system_hash, model_family, temperature, top_p,
-max_tokens, response_schema_hash, tools_hash, policy_version)`. The vector search is filtered on
-`namespace` equality, so similarity never crosses a namespace, a team or a policy version. A
-post-match guard rejects candidates whose normalized content differs in numbers, order IDs or
+`sha256(team_id, prompt_version, system_hash, model_family, temperature, top_p, max_tokens, stop,
+response_schema_hash, tools_hash, policy)`. The vector search is filtered on `namespace_hash`
+equality before similarity is considered, so it never crosses a namespace, a team or a policy
+version. A post-match guard rejects candidates whose content differs in numbers, order IDs or
 negations.
+
+Implementation (Milestone 5): `nexus_gateway/cache/fingerprint.py` (namespace and exact key, v2),
+`cache/eligibility.py` (conservative decision), `cache/exact.py` (Redis, TTL), `cache/semantic.py`
+(pgvector HNSW + namespace filter), `cache/guards.py` (entity and negation guard),
+`cache/embeddings.py` (all-MiniLM-L6-v2 when installed, hashing embedder otherwise, D-051) and
+`cache/service.py` (lookup order and metrics). A hit writes a zero-cost ledger row with
+`usage_source='cache'` (D-054).
 
 ## 11. PII redaction pipeline
 

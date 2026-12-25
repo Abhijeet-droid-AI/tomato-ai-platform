@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — Tomato Nexus
 
-Persistent context for every session. Last updated: 2026-12-21 (Milestone 0).
+Persistent context for every session. Last updated: 2026-12-25 (Milestone 5).
 
 ## 1. Identity
 
@@ -61,14 +61,22 @@ holds semantic cache embeddings.
 
 ## 6. Current state
 
-Milestone 3 complete and verified on 2026-12-22: routing policies (`cheapest`, `fastest`,
+Milestone 5 complete and verified on 2026-12-25: exact cache on Redis and semantic cache on
+pgvector behind a conservative eligibility policy and a namespace/entity guard, output PII
+redaction, a bounded trace publisher into Redis Streams, a trace worker with consumer group,
+dedupe, DLQ, XAUTOCLAIM recovery and retention, plus admin trace and analytics APIs built from
+real rows. Milestone 4 complete and verified on 2026-12-24: Redis Lua rate limiter with `429` and
+`Retry-After`, atomic budget reserve/reconcile/release, idempotent `usage_ledger`, PII redaction
+(IN/intl phone, email, Aadhaar Verhoeff, PAN), blocked topics, JSON-schema validation with one
+repair turn, `GET /v1/usage/summary`, admin JWT login with cookie, RBAC, audit log and a prompt
+registry with atomic promotion. Milestone 3 complete and verified on 2026-12-22: routing policies (`cheapest`, `fastest`,
 `best_quality`), eligibility filter, team policy lookup, ordered candidates, retries with backoff
 and `Retry-After`, request deadline, cross-provider fallback and a Redis circuit breaker with a
 half-open probe lease. Milestone 2 complete and verified on 2026-12-22: OpenAI-compatible chat
 completions with SSE and tool calls, OpenAI and Gemini adapters over HTTPX, API-key auth, evaluator
 hooks and chaos header. Milestone 1 complete and verified on 2026-12-21: monorepo, 29-table schema
 with migrations and seed, three backend services with health and metrics, admin portal shell,
-Docker/Compose/Nginx, CI. Governance and guardrails are next (Milestone 4).
+Docker/Compose/Nginx, CI. Evaluations are next (Milestone 6).
 Evidence for all milestones is in `PROGRESS.md`.
 
 ## 7. Working agreement

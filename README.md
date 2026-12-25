@@ -6,11 +6,10 @@ Tomato Nexus is an internal AI infrastructure platform. It puts one OpenAI-compa
 of OpenAI and Google Gemini, with central routing, failover, budgets, rate limits, PII protection,
 prompt versioning, evaluations and observability.
 
-> **Status: Milestone 3 (routing and resilience).** OpenAI and Gemini adapters, `/v1/chat/completions`
-> with SSE streaming and tool calls, API-key auth, `/v1/models`, the gated evaluator hooks, the
-> `cheapest`/`fastest`/`best_quality` policies, retries with backoff, cross-provider fallback, request
-> deadlines and a Redis circuit breaker work. Budgets, rate limits, cache and guardrails arrive in
-> Milestone 4. Real-provider calls need keys in `.env`.
+> **Status: Milestone 5 (caching and observability).** The OpenAI-compatible gateway, routing and
+> resilience, governance and guardrails, the two-layer cache, the asynchronous trace pipeline and the
+> admin analytics APIs work and are covered by tests. The admin portal pages and the evaluation
+> framework arrive in Milestones 6–7. Real-provider calls need keys in `.env`.
 
 ## What works today
 
@@ -25,6 +24,22 @@ prompt versioning, evaluations and observability.
 - Resilience: one retry per candidate with exponential backoff and jitter, `Retry-After` honouring,
   per-attempt timeout plus an overall request deadline, cross-provider fallback, and a Redis circuit
   breaker with a half-open probe lease. Streaming falls back only before the first delta.
+- Governance (Milestone 4): Redis Lua token bucket per API key with `429` + `Retry-After`, atomic
+  INR budget reserve/reconcile/release, insert-only `usage_ledger` with an idempotency key,
+  `GET /v1/usage/summary`, and a best-effort Redis budget mirror.
+- Guardrails (Milestone 4): PII redaction before the provider call (IN/intl phone, email, Aadhaar
+  with Verhoeff, PAN; mask, token or hash), per-team blocked topics, JSON-schema validation with
+  exactly one repair turn.
+- Cache (Milestone 5): exact cache on Redis (fingerprint v2 namespace + conversation) and semantic
+  cache on pgvector inside one namespace, with a conservative eligibility policy, an entity guard
+  against near matches, TTLs and `X-Tomato-Cache: bypass`. A hit costs nothing and writes a
+  zero-cost ledger row. Metrics: `nexus_cache_lookups_total{layer,result}`.
+- Tracing and analytics (Milestone 5): bounded in-process buffer to the Redis Stream `nexus:traces`;
+  a worker with a consumer group, idempotent writes, dead-letter stream, `XAUTOCLAIM` recovery,
+  retention, expired-cache cleanup and an expired-reservation sweeper. Admin APIs: `/api/admin/traces`,
+  `/api/admin/traces/{id}` and `/api/admin/analytics/{overview,latency,cache,spend,errors,timeseries}`.
+- Admin API (Milestone 4): JWT login in an HttpOnly cookie, roles `viewer < admin < owner`, audit
+  log for every mutation, prompt registry with immutable versions, atomic promotion and rollback.
 - Evaluator hooks behind `ENABLE_EVAL_HOOKS=true`: `POST /api/eval/team`, `GET /api/eval/providers`,
   and the request-scoped `X-Tomato-Chaos: fail-provider=<name>` header.
 - Monorepo with three backend services (gateway, control plane, trace worker) and the admin portal.
@@ -40,6 +55,9 @@ prompt versioning, evaluations and observability.
 ## Quick start
 
 Requirements: Docker with Compose, and (for local dev) `uv`.
+
+Values that only a human can add (API keys, GitHub settings, cloud and domain) are listed in
+[`MANUAL_SETUP.md`](MANUAL_SETUP.md).
 
 ```bash
 cp .env.example .env      # then set OPENAI_API_KEY / GEMINI_API_KEY when you have them
@@ -64,7 +82,10 @@ curl http://127.0.0.1:8100/v1/chat/completions \
   -H "Authorization: Bearer tmx_..." -H "Content-Type: application/json" \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "Hello"}]}'
 
-# 3. Streaming (SSE, ends with data: [DONE])
+# 3. Team spend (team comes from the key; money is returned as a string)
+curl http://127.0.0.1:8100/v1/usage/summary -H "Authorization: Bearer tmx_..."
+
+# 4. Streaming (SSE, ends with data: [DONE])
 curl -N http://127.0.0.1:8100/v1/chat/completions \
   -H "Authorization: Bearer tmx_..." -H "Content-Type: application/json" \
   -d '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hi"}]}'
@@ -131,18 +152,21 @@ docs/                    architecture, database, API contracts, ADRs, planning
 
 ## Known limitations (current milestone)
 
-- `fastest` has no latency history until the trace pipeline writes `provider_attempts` (Milestone 5),
-  so it ranks by provider defaults. `best_quality` uses the catalog quality rank, not evaluation
-  scores (Milestone 6).
-- Circuit-breaker state is per provider+model. A provider-wide outage opens one circuit per model.
-- No budget reservation, rate limit, cache or PII redaction yet (Milestone 4). Usage is reported in
-  the response but not written to `usage_ledger` until the budget path exists.
+- The semantic cache uses `all-MiniLM-L6-v2` only when `sentence-transformers` is installed.
+  Otherwise it uses a deterministic hashing embedder: exact and near-duplicate queries match, weaker
+  paraphrases may not. The active backend is logged at startup (D-051).
+- Semantic caching is disabled for streaming requests; a stream can be served from the exact cache.
+- Output PII redaction covers the final answer and the stream text at end-of-stream. Per-chunk
+  redaction during a stream (tail buffer) is not implemented.
+- `fastest` now has latency history from `provider_attempts`; without traffic in the window it still
+  ranks by provider defaults. `best_quality` uses the catalog quality rank until evaluations exist.
+- The admin portal shows health only; cache, trace and analytics pages are Milestone 7.
+- Trace publication is in-process and bounded: a hard crash can lose up to the buffer depth. Money
+  is never in that path (it is in `usage_ledger`).
 - Real OpenAI and Gemini calls need `OPENAI_API_KEY` and `GEMINI_API_KEY`. Without them the gateway
   returns `503 all_providers_unavailable`; the tests use fake and stub providers instead.
 - Only text content parts are supported. Image parts and `n > 1` return `400 unsupported_feature`.
-- The portal has no authentication (arrives with Milestone 7); it only shows public health.
-- The trace worker runs the lag monitor only; it does not consume events until Milestone 5.
-- The semantic cache, guardrails, prompts, evaluations and refund agent are not built.
+- Evaluations, the refund agent and the admin portal screens are not built yet.
 
 ## License
 

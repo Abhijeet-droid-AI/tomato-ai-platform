@@ -39,7 +39,7 @@ rejected with `400 unknown_parameter` (strict schema) — documented in README.
 | ID | Header / field | Purpose |
 |---|---|---|
 | G-X1 | `X-Tomato-Prompt: <prompt_name>[:<version>]` | Resolve a registered prompt; template becomes the system message prefix. Response gets `x_tomato.prompt_version` |
-| G-X2 | `X-Tomato-Cache: bypass` | Force cache bypass |
+| G-X2 | `X-Tomato-Cache: bypass` | **implemented (M5)**: force cache bypass (`bypass`, `off`, `no`, `0`, `false`). A request with an active chaos header is also bypassed |
 | G-X3 | `X-Tomato-Policy: cheapest\|fastest\|best_quality` | Override the team routing policy for this request (admin/playground) |
 | G-X4 | `X-Tomato-Structured-Repair: off` | Disable automatic repair (testing) |
 | G-X5 | `X-Tomato-Trace-Id` in response | Correlation ID echoed back |
@@ -50,6 +50,7 @@ rejected with `400 unknown_parameter` (strict schema) — documented in README.
 |---|---|---|
 | `POST /v1/chat/completions` | team key | main data-plane endpoint |
 | `GET /v1/models` | team key | list aliases/`auto` the team can use |
+| `GET /v1/usage/summary` | team key | **implemented (M4)**: team spend, reserved, remaining, tokens, last-24h totals. Money is a string, team comes from the key |
 | `POST /api/eval/team` | eval hook | evaluator team creation |
 | `GET /api/eval/providers` | eval hook | evaluator provider discovery |
 | `GET /health/live` | none | process alive |
@@ -58,15 +59,16 @@ rejected with `400 unknown_parameter` (strict schema) — documented in README.
 
 ## 3. Control-plane admin API (`/api/admin`)
 
-Auth: `Authorization: Bearer <admin jwt>` (browser uses HttpOnly cookie `nexus_admin`). Roles:
+Auth: `Authorization: Bearer <admin jwt>` (browser uses HttpOnly cookie `nexus_admin`).
+Rows marked **implemented (M4)** exist and are covered by `tests/integration/test_admin_api.py`. Roles:
 `owner`, `admin`, `viewer`. All list endpoints are paginated (`?page=&page_size=`, max 100) and
 return `{items, total, page, page_size}`.
 
 | Area | Method & path | Role | Purpose |
 |---|---|---|---|
-| Auth | `POST /api/admin/auth/login` | public | email+password → JWT cookie |
-| Auth | `POST /api/admin/auth/logout` | any admin | clear cookie |
-| Auth | `GET /api/admin/auth/me` | any admin | current admin |
+| Auth | `POST /api/admin/auth/login` | public | **implemented (M4)**: email+password → HS256 JWT in HttpOnly `nexus_admin` cookie (12 h) |
+| Auth | `POST /api/admin/auth/logout` | any admin | **implemented (M4)**: clear cookie + audit row |
+| Auth | `GET /api/admin/auth/me` | any admin | **implemented (M4)**: current admin (`id`, `email`, `role`) |
 | Teams | `GET /api/admin/teams` | viewer+ | list with spend, requests, status |
 | Teams | `POST /api/admin/teams` | admin+ | create team `{name, slug, routing_policy_id, cache_enabled, rpm_limit, budget...}` |
 | Teams | `GET /api/admin/teams/{id}` | viewer+ | detail |
@@ -82,30 +84,34 @@ return `{items, total, page, page_size}`.
 | Models | `POST /api/admin/providers/{name}/models` | owner | add model/alias/capabilities |
 | Pricing | `POST /api/admin/models/{id}/pricing` | owner | new pricing version `{input, output, inr_per_usd, effective_from}` |
 | Routing | `GET/PUT /api/admin/routing-policies` | viewer+ / admin+ | list and upsert |
-| Prompts | `GET /api/admin/prompts` | viewer+ | list prompts with production version |
-| Prompts | `POST /api/admin/prompts` | admin+ | create prompt + draft V1 |
-| Prompts | `GET /api/admin/prompts/{id}` | viewer+ | versions, aliases, history |
-| Prompts | `POST /api/admin/prompts/{id}/versions` | admin+ | new immutable version |
-| Prompts | `GET /api/admin/prompts/{id}/compare?from=&to=` | viewer+ | diff |
-| Prompts | `POST /api/admin/prompts/{id}/promote` | admin+ | `{version, alias:"production"}` atomic, bumps cache namespace |
-| Prompts | `POST /api/admin/prompts/{id}/rollback` | admin+ | restore `previous_version_id` as production |
-| Prompts | `POST /api/admin/prompts/{id}/preview` | admin+ | render with sample variables |
+| Prompts | `GET /api/admin/prompts` | viewer+ | **implemented (M4)**: prompts with production/previous version |
+| Prompts | `POST /api/admin/prompts` | admin+ | **implemented (M4)**: `{name, description}`; 409 on duplicates |
+| Prompts | `GET /api/admin/prompts/{name}` | viewer+ | **implemented (M4)**: prompt, alias and all versions; 404 when unknown |
+| Prompts | `POST /api/admin/prompts/{name}/versions` | admin+ | **implemented (M4)**: immutable version; `{{var}}` only; 400 on undeclared or missing variables |
+| Prompts | `POST /api/admin/prompts/{name}/promote` | admin+ | **implemented (M4)**: `{version}`, one transaction, bumps `cache_namespace_version`, writes audit |
+| Prompts | `POST /api/admin/prompts/{name}/rollback` | admin+ | **implemented (M4)**: swaps to `previous_version_id`; 409 when there is no history |
+| Prompts | `GET /api/admin/prompts/{name}/compare?from=&to=` | viewer+ | planned (M7) |
+| Prompts | `POST /api/admin/prompts/{name}/preview` | admin+ | planned (M7) |
 | Evals | `GET /api/admin/eval/datasets` | viewer+ | datasets + versions + case counts |
 | Evals | `GET /api/admin/eval/datasets/{version_id}/cases` | viewer+ | cases |
 | Evals | `POST /api/admin/eval/runs` | admin+ | `{dataset_version_id, prompt_version_ids[], providers[], model_overrides?}` → queued runs |
 | Evals | `GET /api/admin/eval/runs` / `GET /api/admin/eval/runs/{id}` | viewer+ | status, progress, summary |
 | Evals | `GET /api/admin/eval/compare?run_ids=a,b,c` | viewer+ | metric matrix |
 | Evals | `POST /api/admin/eval/runs/{id}/cancel` | admin+ | cancel |
-| Traces | `GET /api/admin/traces` | viewer+ | filters: `team_id, provider, status, error_class, cache_status, from, to, q, page` |
-| Traces | `GET /api/admin/traces/{trace_id}` | viewer+ | detail + attempts + cost breakdown |
-| Analytics | `GET /api/admin/overview` | viewer+ | totals, success rate, spend, p50/p95, cache hit, fallback rate, provider availability, spend by team, volume series, recent traces |
-| Analytics | `GET /api/admin/analytics/usage?group_by=team\|model\|day` | viewer+ | from `usage_ledger` and traces |
-| Cache | `GET/PUT /api/admin/cache/config` | viewer+ / admin+ | global + per-team enable, threshold, TTL |
-| Cache | `GET /api/admin/cache/stats` | viewer+ | hit/miss/bypass counts, entries per team, avg similarity |
+| Traces | `GET /api/admin/traces` | viewer+ | **implemented (M5)**: filters `team_id, provider, cache_status, error_only`, `limit` 1–200, `offset`; newest first |
+| Traces | `GET /api/admin/traces/{trace_id}` | viewer+ | **implemented (M5)**: trace + attempts; 404 when unknown |
+| Analytics | `GET /api/admin/analytics/overview?hours=` | viewer+ | **implemented (M5)**: requests, success rate, fallbacks, retries, cache hits, p50/p95/p99, tokens, spend INR |
+| Analytics | `GET /api/admin/analytics/latency?hours=` | viewer+ | **implemented (M5)**: per provider+model p50/p95/p99, TTFT p50, error rate |
+| Analytics | `GET /api/admin/analytics/cache?hours=` | viewer+ | **implemented (M5)**: hits, misses, bypasses, hit rate, per-layer hits, semantic row count |
+| Analytics | `GET /api/admin/analytics/spend?hours=` | viewer+ | **implemented (M5)**: spend and tokens per team from `usage_ledger` |
+| Analytics | `GET /api/admin/analytics/errors?hours=` | viewer+ | **implemented (M5)**: error classes and counts |
+| Analytics | `GET /api/admin/analytics/timeseries?hours=` | viewer+ | **implemented (M5)**: hourly requests, errors, spend |
+| Cache | `GET/PUT /api/admin/cache/config` | viewer+ / admin+ | planned (M7) |
+| Cache | `GET /api/admin/cache/stats` | viewer+ | planned (M7); `analytics/cache` covers counts today |
 | Cache | `DELETE /api/admin/cache/entries?team_id=` | admin+ | purge |
 | Guardrails | `GET/PUT /api/admin/guardrails/{team_id}` | viewer+ / admin+ | blocked topics, detectors, strategy |
 | Guardrails | `POST /api/admin/guardrails/preview` | admin+ | run redaction/topic check on sample text |
-| Keys | `GET /api/admin/audit-logs` | owner | audit trail |
+| Audit | `GET /api/admin/audit?limit=&action=` | admin+ | **implemented (M4)**: newest-first audit trail, `limit` 1–200 |
 | Settings | `GET /api/admin/settings` | viewer+ | non-secret effective config (eval hooks on/off, policies, limits) |
 
 ## 4. Refund agent API (`/agent`, proxied by admin-web route handlers)
@@ -127,8 +133,8 @@ can only create a **pending confirmation**, and the human confirm endpoint perfo
 
 | Contract | Format | Producer → consumer |
 |---|---|---|
-| Trace event `nexus.trace.v1` | JSON: `trace_id, request_id, team_id, api_key_prefix, requested_model, selected_provider, selected_model, routing_policy, prompt_version_id, started_at, finished_at, latency_ms, ttft_ms, gateway_overhead_ms, input_tokens, output_tokens, usage_source, cost_inr, pricing_version, cache_status, fallback_status, retry_count, guardrail_outcome, http_status, error_class, stream, correlation_id, schema_version, attempts[]` | gateway → Redis Stream `nexus:traces` |
-| DLQ entry | `{reason, raw, received_at}` | trace worker → `nexus:traces:dlq` |
+| Trace event `nexus.trace.v1` | JSON: `schema_version, trace_id, request_id, team_id, api_key_prefix, requested_model, selected_provider, selected_model, routing_policy, prompt_name, prompt_version, started_at, finished_at, latency_ms, ttft_ms, gateway_overhead_ms, input_tokens, output_tokens, usage_source, cost_inr, pricing_version, cache_status, cache_layer, fallback_status, retry_count, guardrail_outcome, http_status, error_class, stream, correlation_id, synthetic, attempts[]` | gateway → Redis Stream `nexus:traces` |
+| DLQ entry | `{payload, error, source_entry_id, received_at}` | trace worker → `nexus:traces:dlq` |
 | Prometheus metric families | see ARCHITECTURE.md §metrics | gateway/control-plane/workers → scrape |
 
 ## 6. Health endpoints (all services)

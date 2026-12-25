@@ -45,46 +45,48 @@ the actual path when the milestone lands.
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| BG-01 | Secure key generation, hashing, prefix, revoke, expiry, last used | `packages/common/crypto.py`, `control-plane` | unit + integration | NOT_STARTED |
-| BG-02 | Per-key RPM limit → 429 with retry info | `gateway/ratelimit.py` | integration concurrency | NOT_STARTED |
-| BG-03 | Token budgets | `gateway/budget.py` | integration | NOT_STARTED |
-| BG-04 | INR budgets | `gateway/budget.py` | integration | NOT_STARTED |
-| BG-05 | Atomic reserve → execute → reconcile → release | `gateway/budget.py` | integration race | NOT_STARTED |
-| BG-06 | No overspend under concurrency | `packages/database/repo/budget.py` | integration 50 concurrent | NOT_STARTED |
-| BG-07 | Provider-reported usage preferred | `gateway/usage.py` | unit | NOT_STARTED |
-| BG-08 | Decimal money, no floats | `packages/common/money.py` | unit | NOT_STARTED |
-| BG-09 | Pricing version stored per usage row | `usage_ledger.pricing_version` | unit | NOT_STARTED |
-| BG-10 | Idempotent charging (no double charge) | unique constraint + repo | integration | NOT_STARTED |
-| BG-11 | Expired reservation recovery | `trace-worker/sweeper.py` | integration | NOT_STARTED |
+| BG-01 | Secure key generation, hashing, prefix, revoke, expiry, last used | `nexus_common/crypto.py`, `nexus_gateway/auth.py` | `tests/unit/test_security_primitives.py`, `tests/integration/test_eval_hooks.py` | VERIFIED |
+| BG-02 | Per-key RPM limit → 429 with retry info | `nexus_gateway/governance/ratelimit.py` | `tests/integration/test_governance_redis.py`, `tests/unit/test_governance_pipeline.py` | VERIFIED |
+| BG-03 | Token budgets | `nexus_gateway/governance/budget.py` (`tokens_used`, `token_limit`) | `tests/integration/test_budget_postgres.py` | IMPLEMENTED (accounted; `token_limit` not enforced) |
+| BG-04 | INR budgets | `nexus_gateway/governance/budget.py` | `tests/integration/test_budget_postgres.py` | VERIFIED |
+| BG-05 | Atomic reserve → execute → reconcile → release | `nexus_gateway/governance/budget.py` | `tests/integration/test_budget_postgres.py`, `tests/unit/test_governance_pipeline.py` | VERIFIED |
+| BG-06 | No overspend under concurrency | `nexus_gateway/governance/budget.py` | `tests/integration/test_budget_postgres.py` (20 concurrent, exactly 10 granted) | VERIFIED |
+| BG-07 | Provider-reported usage preferred | `nexus_gateway/api/v1_chat.py` (`usage.source`) | `tests/unit/test_governance_pipeline.py` | VERIFIED |
+| BG-08 | Decimal money, no floats | `nexus_common/money.py` | `tests/unit/test_money.py` | VERIFIED |
+| BG-09 | Pricing version stored per usage row | `usage_ledger.pricing_version` | – | IMPLEMENTED (column written as NULL; `ModelEntry` has no version yet) |
+| BG-10 | Idempotent charging (no double charge) | `nexus_gateway/governance/ledger.py` | `tests/integration/test_budget_postgres.py` | VERIFIED |
+| BG-11 | Expired reservation recovery | `governance/budget.py`, `trace-worker/maintenance.py` | `tests/integration/test_budget_postgres.py`, `tests/integration/test_trace_pipeline.py` | VERIFIED (lazy sweep plus a 5-minute worker sweep) |
 
 ## Semantic cache — 8 pts
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| CA-01 | Exact cache (Redis fingerprint) | `gateway/cache/exact.py` | integration | NOT_STARTED |
-| CA-02 | Semantic cache (pgvector + embeddings) | `gateway/cache/semantic.py` | integration | NOT_STARTED |
-| CA-03 | Configurable threshold and TTL | `gateway/cache/config.py` | unit | NOT_STARTED |
-| CA-04 | Per-team enablement and tenant isolation | `gateway/cache/namespace.py` | security test | NOT_STARTED |
-| CA-05 | Namespace covers prompt, model, params, schema, tools, policy | `gateway/cache/fingerprint.py` | unit | NOT_STARTED |
-| CA-06 | Conservative eligibility + bypass list | `gateway/cache/eligibility.py` | unit table | NOT_STARTED |
-| CA-07 | Adversarial near-match rejection | `gateway/cache/guards.py` | unit | NOT_STARTED |
-| CA-08 | No caching of blocked/invalid/interrupted responses | `gateway/api/chat.py` | integration | NOT_STARTED |
-| CA-09 | Cache metrics + admin page | `gateway/telemetry.py`, `admin-web/app/cache` | metrics + UI | NOT_STARTED |
+| CA-01 | Exact cache (Redis fingerprint) | `gateway/cache/exact.py` | `tests/integration/test_cache_redis.py` | VERIFIED |
+| CA-02 | Semantic cache (pgvector + embeddings) | `gateway/cache/semantic.py` | `tests/integration/test_cache_postgres.py` | VERIFIED (hashing embedder offline; see D-051) |
+| CA-03 | Configurable threshold and TTL | `gateway/cache/service.py` | `tests/unit/test_cache_service.py` | VERIFIED |
+| CA-04 | Per-team enablement and tenant isolation | `gateway/cache/fingerprint.py` | `tests/integration/test_cache_redis.py` | VERIFIED |
+| CA-05 | Namespace covers prompt, model, params, schema, tools, policy | `gateway/cache/fingerprint.py` | `tests/unit/test_cache_fingerprint.py` | VERIFIED |
+| CA-06 | Conservative eligibility + bypass list | `gateway/cache/eligibility.py` | `tests/unit/test_cache_eligibility.py`, `tests/unit/test_cache_pipeline.py` | VERIFIED |
+| CA-07 | Adversarial near-match rejection | `gateway/cache/guards.py` | `tests/unit/test_cache_guards.py` | VERIFIED |
+| CA-08 | No caching of blocked/invalid/interrupted responses | `gateway/api/v1_chat.py` | `tests/unit/test_cache_pipeline.py` | VERIFIED (PII, bypass, empty answer; only successful answers are stored) |
+| CA-09 | Cache metrics + admin page | `nexus_common/metrics.py`, `control-plane/api/analytics.py` | live `/metrics` scrape, `tests/integration/test_analytics_api.py` | VERIFIED for metrics and API; admin page is M7 |
 
 ## Guardrails — 12 pts
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| GR-01 | IN + intl phone detection | `gateway/guardrails/pii/phone.py` | unit fixtures | NOT_STARTED |
-| GR-02 | Email, Aadhaar, PAN detection | `gateway/guardrails/pii/*` | unit fixtures | NOT_STARTED |
-| GR-03 | Normalization + checksum validation | `gateway/guardrails/pii/normalize.py` | unit | NOT_STARTED |
-| GR-04 | Redaction before provider/trace/log/cache/eval | pipeline | integration | NOT_STARTED |
-| GR-05 | Streaming redaction across chunks | `gateway/guardrails/stream_redact.py` | unit | NOT_STARTED |
-| GR-06 | Blocked topics per team | `gateway/guardrails/topics.py` | unit + contract | NOT_STARTED |
-| GR-07 | Schema validate + exactly one repair | `gateway/guardrails/schema.py` | unit | NOT_STARTED |
-| GR-08 | Admin auth + RBAC | `control-plane/auth.py` | integration + security | NOT_STARTED |
-| GR-09 | Request size, CORS, headers, no trace leakage | `gateway/app.py` | security | NOT_STARTED |
-| GR-10 | Audit records for sensitive actions | `control-plane/audit.py` | integration | NOT_STARTED |
+| GR-01 | IN + intl phone detection | `nexus_gateway/guardrails/pii.py` | `tests/unit/test_pii_detectors.py` | VERIFIED |
+| GR-02 | Email, Aadhaar, PAN detection | `nexus_gateway/guardrails/pii.py` | `tests/unit/test_pii_detectors.py` | VERIFIED |
+| GR-03 | Verhoeff checksum before Aadhaar redaction | `nexus_gateway/guardrails/pii.py` | `tests/unit/test_pii_detectors.py` | VERIFIED |
+| GR-04 | Redaction before provider/trace/log/cache/eval | `nexus_gateway/guardrails/policy.py`, `api/v1_chat.py` | `tests/unit/test_governance_pipeline.py`, live stub check | VERIFIED for provider request and model output before cache/log/response; traces carry no text |
+| GR-05 | Streaming redaction across chunks | `api/v1_chat.py` | – | IMPLEMENTED (stream text is redacted at end-of-stream before cache write; per-chunk tail buffer NOT_STARTED) |
+| GR-06 | Blocked topics per team | `nexus_gateway/guardrails/topics.py` | `tests/unit/test_blocked_topics.py` | VERIFIED |
+| GR-07 | Schema validate + exactly one repair | `nexus_gateway/guardrails/schema.py`, `api/v1_chat.py` | `tests/unit/test_schema_guard.py`, `tests/unit/test_governance_pipeline.py` | VERIFIED (non-streaming) |
+| GR-08 | Admin auth + RBAC | `nexus_control_plane/auth.py`, `api/auth.py` | `tests/unit/test_admin_auth.py`, `tests/integration/test_admin_api.py` | VERIFIED |
+| GR-09 | Request size, CORS, headers, no trace leakage | `nexus_gateway/api/v1_chat.py`, `nexus_common/web.py` | `tests/unit/test_governance_pipeline.py`, `tests/unit/test_http_surface.py` | VERIFIED |
+| GR-10 | Audit records for sensitive actions | `nexus_control_plane/audit.py` | `tests/integration/test_admin_api.py` | VERIFIED |
+| PR-01 | Prompt versions immutable, alias promotion atomic, namespace bump | `nexus_control_plane/api/prompts.py` | `tests/integration/test_admin_api.py` | VERIFIED |
+| PR-02 | Safe templating (`{{var}}` only, missing variable is 400) | `nexus_common/prompt_template.py` | `tests/unit/test_prompt_template.py` | VERIFIED |
 | GR-11 | Deterministic enforcement of tool authorization | `apps/refund-agent/tools/authz.py` | security | NOT_STARTED |
 
 ## Prompts and evaluations — 12 pts
@@ -110,16 +112,16 @@ the actual path when the milestone lands.
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| OB-01 | Async trace path, bounded buffer, no hot-path SQL | `gateway/tracing/publisher.py` | integration | NOT_STARTED |
-| OB-02 | Redis Streams + consumer group + ack | `trace-worker` | integration | NOT_STARTED |
-| OB-03 | Idempotent persistence, dedupe | `trace-worker/writer.py` | integration | NOT_STARTED |
-| OB-04 | XAUTOCLAIM recovery + DLQ | `trace-worker/consumer.py` | chaos | NOT_STARTED |
-| OB-05 | Retention policy | `trace-worker/retention.py` | integration | NOT_STARTED |
-| OB-06 | Queue-lag + dropped-event metrics | `trace-worker/telemetry.py` | metrics | NOT_STARTED |
-| OB-07 | Queue outage does not break inference | `gateway/tracing/publisher.py` | chaos | NOT_STARTED |
-| OB-08 | Request + attempt spans in trace | `request_traces`, `provider_attempts` | integration | NOT_STARTED |
-| OB-09 | Prometheus families with defined formulas | `*/telemetry.py` | scrape test | NOT_STARTED |
-| OB-10 | Analytics endpoints + dashboards on real data | `control-plane/analytics.py`, `admin-web` | integration + UI | NOT_STARTED |
+| OB-01 | Async trace path, bounded buffer, no hot-path SQL | `gateway/tracing/publisher.py` | `tests/unit/test_trace_publisher.py` | VERIFIED |
+| OB-02 | Redis Streams + consumer group + ack | `trace-worker/consumer.py` | `tests/integration/test_trace_pipeline.py` | VERIFIED |
+| OB-03 | Idempotent persistence, dedupe | `trace-worker/writer.py` | `tests/integration/test_trace_pipeline.py` | VERIFIED |
+| OB-04 | XAUTOCLAIM recovery + DLQ | `trace-worker/consumer.py` | `tests/integration/test_trace_pipeline.py` | VERIFIED |
+| OB-05 | Retention policy | `trace-worker/maintenance.py` | `tests/integration/test_trace_pipeline.py` | VERIFIED |
+| OB-06 | Queue-lag + dropped-event metrics | `trace-worker/lag_monitor.py`, `nexus_common/metrics.py` | live `/metrics` scrape | VERIFIED (dropped counter seen during a Redis stop; lag gauge code exercised by the monitor) |
+| OB-07 | Queue outage does not break inference | `gateway/tracing/publisher.py` | live Redis stop, `tests/unit/test_trace_publisher.py` | VERIFIED |
+| OB-08 | Request + attempt spans in trace | `request_traces`, `provider_attempts` | `tests/integration/test_trace_pipeline.py` | VERIFIED |
+| OB-09 | Prometheus families with defined formulas | `nexus_common/metrics.py` | live scrape | VERIFIED |
+| OB-10 | Analytics endpoints + dashboards on real data | `control-plane/api/analytics.py`, `admin-web` | `tests/integration/test_analytics_api.py` | VERIFIED for APIs; dashboards are M7 |
 
 ## Refund agent — 8 pts
 

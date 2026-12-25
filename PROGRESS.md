@@ -2,9 +2,133 @@
 
 ## Current milestone
 
-**Milestone 3 — Routing and resilience.** Status: complete and verified locally with fake, stub and
-real Redis dependencies. Real OpenAI/Gemini calls are still blocked on missing API keys.
-Milestone 4 (governance and guardrails) is next.
+**Milestone 5 — Caching and observability.** Status: complete and verified locally against real
+Postgres (pgvector) and Redis, with a stub provider. Real OpenAI/Gemini calls are still blocked on
+missing API keys. Milestone 6 (evaluations) is next.
+
+## Milestone 5 evidence (commands run 2026-12-25, output observed)
+
+| Check | Command | Result |
+|---|---|---|
+| Lint | `uv run ruff check .` | All checks passed |
+| Format | `uv run ruff format --check .` | 162 files already formatted |
+| Types | `uv run mypy` | Success, no issues in 147 source files |
+| Tests | `uv run pytest -q` | 273 passed, 4 skipped (real-provider tests, no keys) |
+| Exact cache, real Redis | `uv run pytest tests/integration/test_cache_redis.py -q` | 4 passed: set/get/delete, TTL expiry, corrupt entry removed, two teams never share an answer |
+| Semantic cache, real pgvector | `uv run pytest tests/integration/test_cache_postgres.py -q` | 6 passed: ANN hit inside a namespace, other namespace empty, weak match rejected, expired row filtered, one row per request, hit count increments |
+| Trace pipeline, real Redis + Postgres | `uv run pytest tests/integration/test_trace_pipeline.py -q` | 7 passed: stream entry persisted with attempts, duplicate ignored, invalid payload to DLQ, XAUTOCLAIM recovery with zero pending, retention delete, expired reservation released, bad payload rejected |
+| Analytics API, real Postgres | `uv run pytest tests/integration/test_analytics_api.py -q` | 4 passed: 401 without session, overview numbers, latency/cache/spend/errors/timeseries, trace list + detail + 404 + 400 |
+| Migration | `alembic upgrade head` on the dev database | `9199ce17eb46 -> 8c1f2d3a4b5c, add trace cache layer` |
+| Live gateway + stub, exact cache | gateway 8104, stub 8199, compose Postgres/Redis | Two identical requests: `nexus_cache_lookups_total{layer="exact",result="hit"} 1`, second answer replayed, completion ids differ, `X-Tomato-Trace-Id` present |
+| Live traces | compose trace worker consumed the local gateway's events | Rows in `request_traces` within ~4 s: `hit|exact|200|17.46`, `miss||200|173.77`; attempts row present for the miss |
+| Live analytics | `GET /api/admin/analytics/*` and `/api/admin/traces` on the compose control plane | overview `requests 4, cache_hits 2, hit_rate 0.5, spend_inr 0.000633`; cache `{exact: lookups 4, hits 2}`; traces list returns rows; without a session 401 |
+| Live Redis outage | `docker stop tomato-nexus-redis-1`, then one chat request | 200 with a normal body; `nexus_trace_dropped_total{reason="publish_failed"} 1`; cache lookups fell back to misses. After restart, a new stream entry was persisted (worker recovery confirmed) |
+| Gateway version | `GET :8104/` | `0.5.0` |
+
+## Milestone 5 completed
+
+- Fingerprint v2: namespace hash covers team, prompt version, system text, model family,
+  sampling parameters, stop set, response schema, tools and routing policy; the exact key
+  adds the full conversation (`nexus_gateway/cache/fingerprint.py`).
+- Conservative eligibility: team flag, deployment flag, bypass header, tools, temperature > 0.3,
+  PII-flagged requests, empty queries and stream semantic lookups are rejected or restricted
+  (`cache/eligibility.py`).
+- Exact cache on Redis with TTL, corrupt-entry disposal and an in-process implementation for
+  tests and the Redis-down path (`cache/exact.py`).
+- Semantic cache on pgvector with a namespace filter, cosine threshold, expiry filter and hit
+  counting (`cache/semantic.py`); entity guard rejects near matches whose numbers, identifiers
+  or negations differ (`cache/guards.py`).
+- Pluggable embedder: `all-MiniLM-L6-v2` when `sentence-transformers` is installed, otherwise a
+  deterministic hashing embedder (D-051).
+- Cache service wires both layers, honours the eligibility decision and counts
+  `nexus_cache_lookups_total{layer,result}` (`cache/service.py`).
+- Chat pipeline: guardrails -> rate limit -> policy -> cache lookup -> routing -> budget ->
+  execution -> schema repair -> output PII redaction -> cache store -> ledger -> trace.
+  A cache hit writes a zero-cost ledger row with `usage_source='cache'`.
+- Trace event schema in `nexus_contracts/trace.py`; bounded publisher (queue size, batch, interval,
+  `MAXLEN ~`, drop counters) in `nexus_gateway/tracing/`; recorder publishes once per request.
+- Trace worker: consumer group with one consumer per process, validation, `ON CONFLICT DO NOTHING`
+  persistence, dead-letter stream, `XAUTOCLAIM` recovery, stream trim, retention, expired semantic
+  rows and the expired-reservation sweeper.
+- Admin APIs: `/api/admin/traces`, `/api/admin/traces/{id}`, `/api/admin/analytics/{overview,
+  latency, cache, spend, errors, timeseries}`; all read-only, viewer role, real rows only.
+- 61 new tests (unit + integration), one Alembic migration for `request_traces.cache_layer`.
+
+## Milestone 5 known gaps
+
+- The semantic cache runs on the hashing embedder unless `sentence-transformers` is installed.
+  The fallback is deterministic and offline but weaker on paraphrase; it is labelled in logs.
+- Semantic caching of streams is disabled; a stream can only be served from the exact cache.
+- The cache does not yet resolve prompt-registry versions, because prompt resolution in the
+  gateway arrives in Milestone 6. The namespace already carries the prompt version slot.
+- Output PII redaction runs on the final answer and in the stream tail at the end of the stream;
+  per-chunk streaming redaction with a tail buffer (GR-05) is not implemented.
+- The analytics cache report derives layer lookups from request count, because a lookup that
+  missed is not stored per layer.
+- Trace publication is in-process and bounded: a hard crash can lose up to the buffer depth.
+- Trace retention and the reservation sweeper run every 5 minutes in the worker, not on a
+  dedicated schedule service.
+- Admin portal pages for cache/traces/analytics are Milestone 7; this milestone ships the APIs.
+
+## Milestone 4 evidence (commands run 2026-12-24, output observed)
+
+| Check | Command | Result |
+|---|---|---|
+| Lint | `uv run ruff check .` | All checks passed |
+| Format | `uv run ruff format --check .` | 134 files already formatted |
+| Types | `uv run mypy` | Success, no issues in 118 source files |
+| Tests | `uv run pytest -q` | 212 passed, 4 skipped (real-provider tests, no keys) |
+| Rate limiter Lua, real Redis | `uv run pytest tests/integration/test_governance_redis.py -q` | 4 passed: limit then 429, one bucket across two replicas, refill over time, degraded fallback |
+| Budget and ledger, real Postgres | `uv run pytest tests/integration/test_budget_postgres.py -q` | 8 passed: 20 concurrent reserves granted exactly 10 at limit 1.00, idempotent settle, repair row, release, expiry, no-budget team, per-team summary |
+| Admin API, real Postgres | `uv run pytest tests/integration/test_admin_api.py -q` | 10 passed: cookie login, 401 without session, viewer read/403 write, prompt promote + rollback with namespace bump, audit rows, 404/409 paths |
+| Live gateway + stub | gateway on 8100, stub on 8199, compose Postgres and Redis | Normal 200 `stub: mail [[EMAIL_1]] or call [[PHONE_IN_1]], PAN [[PAN_1]]`; rpm=2 key: 200, 429 (`Retry-After: 29`), 429; blocked topic 400 `blocked_topic`; budget 0.001 INR 402 `budget_exceeded`; `/v1/usage/summary` returned `spent_inr 0.000422`, `tokens_used 14`, `requests 2` |
+| Ledger and reservations after the live calls | `psql` on the compose Postgres | `usage_ledger` 2 completion rows (8 input, 6 output tokens, 0.000422 INR); `budget_reservations` 2 reconciled; team `spent_inr 0.000422`, `reserved_inr 0.000000` |
+| Live admin | control plane on 8102 | Login as `owner` 200 with HttpOnly cookie, `/me` 200, no cookie 401, create prompt 201, add version 201, promote 200 (`cache_namespace_version` 1 to 2, production 1), missing version 404, audit list shows `auth.login`, `prompt.create`, `prompt.version.create`, `prompt.promote` |
+
+Real-provider verification was **not** run: `OPENAI_API_KEY` and `GEMINI_API_KEY` are empty.
+
+## Milestone 4 completed
+
+- `governance/ratelimit.py`: Redis Lua token bucket per API key, capacity `rpm * burst`, refill
+  `rpm/60` per second, `Retry-After` computed from the deficit; per-process fallback when Redis fails.
+- `governance/budget.py`: atomic reserve with the invariant in the `WHERE` clause, reconcile,
+  release, expiry sweep, per-team summary, best-effort Redis mirror. Decimal 6 places throughout.
+- `governance/ledger.py`: insert-only `usage_ledger` with `(request_id, attempt_no, kind)` as the
+  idempotency key; reconcile and ledger write in one transaction.
+- `guardrails/pii.py`: email, IN phone, international phone, Aadhaar (Verhoeff), PAN; mask, token
+  and hash strategies; findings never carry the raw value.
+- `guardrails/topics.py`: whole-word, case-insensitive blocked-topic matching on user and system text.
+- `guardrails/schema.py`: JSON-schema subset validator, OpenAI wrapper unwrapping, code-fence
+  parsing, repair prompt builder, unsupported-keyword report.
+- `guardrails/policy.py`: per-team guardrail config from `guardrail_policies`, outbound redaction
+  of every message, topic block before any spend.
+- Chat pipeline: guardrails, rate limit, routing plan, budget reserve, provider execution, schema
+  validation with one repair, ledger + reconcile, reservation release on failure; streaming settles
+  at end of stream.
+- `GET /v1/usage/summary`: team-scoped, money as strings, no team id parameter.
+- Control plane: JWT login/logout/me with HttpOnly cookie, role hierarchy (`viewer < admin < owner`),
+  prompt registry API (create, immutable versions, atomic promote, rollback, namespace bump),
+  audit log writes on every mutation, audit read API.
+- 90 new tests: PII, topics, schema guard, prompt templates, admin auth, governance pipeline,
+  rate limiter (Redis), budget and ledger (Postgres), admin API (Postgres).
+
+## Milestone 4 known gaps
+
+- PII is redacted on the request path only. Redaction of model output, trace rows and logs lands
+  with the trace pipeline in Milestone 5.
+- The JSON-schema validator implements a documented subset; unsupported keywords are reported by
+  `unsupported_keywords()` but not enforced.
+- Structured-output repair does not run on streaming requests; a stream returns the provider text
+  as received.
+- Request bodies on control-plane routes have no size limit; only the gateway enforces
+  `MAX_REQUEST_BYTES`.
+- Login has no per-IP attempt throttle; repeated failures are audited, not blocked.
+- The ledger stores `pricing_version = NULL` because `ModelEntry` does not carry the pricing row
+  version yet; the cost uses the current price.
+- A reservation that outlives its TTL is only returned on the next reserve for that team, not by a
+  background sweeper.
+- Prompt templates are not yet applied by the gateway; resolution at request time belongs to the
+  cache and prompt wiring in Milestone 5/7.
 
 ## Milestone 3 evidence (commands run 2026-12-22, output observed)
 
@@ -143,11 +267,11 @@ healthy, portal and admin status 200, `/metrics` 404 at the edge, Next.js build 
 
 ## In progress
 
-- Nothing. Milestone 4 has not started.
+- Nothing. Milestone 5 is complete and verified; Milestone 6 has not started.
 
 ## Pending
 
-Milestone 3 onward; see `IMPLEMENTATION_PLAN.md`.
+Milestone 6 onward; see `IMPLEMENTATION_PLAN.md`.
 
 ## Known bugs / gaps
 
@@ -166,10 +290,13 @@ Milestone 3 onward; see `IMPLEMENTATION_PLAN.md`.
 | No OpenAI API key | Human adds `OPENAI_API_KEY` to `.env`; needed for the 4 real-provider tests and for any real traffic |
 | No Gemini API key | Human adds `GEMINI_API_KEY` to `.env`; needed for the 4 real-provider tests and for Gemini routing |
 | No deployment target provisioned | Human approval for EC2 `t3.small` before M10 |
+| No OpenAI or Gemini key means the repair path and PII redaction are verified only against a stub | Human adds both keys, then runs `uv run pytest tests/integration/real_provider -m real_provider` |
 
 ## Next actions
 
-1. Milestone 4: rate limiter (Redis Lua token bucket), budget reservation/reconcile/release,
-   `usage_ledger` writes, PII detectors, blocked topics, schema repair, admin auth, RBAC, audit log.
-2. Run the real-provider tests once keys exist.
-3. Re-check the breaker with real providers once keys exist (chaos header and fallback paths).
+1. Milestone 6: refund dataset (>= 40 cases, 12 categories), eval runner, deterministic scorers,
+   2x2 matrix, comparison API, prompt resolution in the gateway.
+2. Run the real-provider tests once keys exist, then re-run the governance and cache checks against
+   a real provider.
+3. Optional: install `sentence-transformers` (about 90 MB model) to move the semantic cache from
+   the hashing fallback to `all-MiniLM-L6-v2`.

@@ -82,7 +82,7 @@ after first token never restarts.
 Status: verified on 2026-12-22 with 122 passing tests (3 against real Redis) and live curl checks
 against a stub provider. See `PROGRESS.md`.
 
-## Milestone 4 — Governance and guardrails
+## Milestone 4 — Governance and guardrails (done, verified locally)
 
 Scope: rate limiter (Redis Lua token bucket), budget reservation/reconcile/release with Decimal
 paise, `usage_ledger` idempotent writes, PII detectors (IN/intl phone, email, Aadhaar Verhoeff,
@@ -90,20 +90,57 @@ PAN), blocked topics, JSON-schema validation + one repair, request size limit, a
 RBAC, audit log, prompt registry backend (versions, aliases, atomic promotion, cache namespace
 bump).
 
+- [x] Redis Lua token bucket per API key, `429` with `Retry-After`, degraded local bucket.
+- [x] Budget reserve/reconcile/release with the limit invariant in one atomic UPDATE.
+- [x] `usage_ledger` idempotent writes in the same transaction as the reconcile.
+- [x] PII detectors (IN/intl phone, email, Aadhaar Verhoeff, PAN) and three redaction strategies.
+- [x] Blocked topics with whole-word matching, before any spend.
+- [x] JSON-schema validation and exactly one repair turn, `422` after the second failure.
+- [x] Request size limit `413` (gateway).
+- [x] Admin JWT login/logout/me with HttpOnly cookie and role hierarchy.
+- [x] Audit log on every admin mutation plus a read API.
+- [x] Prompt registry: immutable versions, atomic promotion, rollback, namespace bump.
+- [x] `GET /v1/usage/summary` team-scoped from the API key only.
+
 Acceptance: concurrent budget test never overspends; 429 on RPM overflow with `Retry-After`; PII
 absent from provider payload, trace and logs; one repair attempt maximum; cross-tenant access
 returns 404/403.
 
-## Milestone 5 — Caching and observability
+Status: verified on 2026-12-24 with 212 passing tests (22 against real Postgres and Redis) and
+live checks against a stub provider. Output and trace-side PII redaction is deferred to the trace
+pipeline (Milestone 5); cross-tenant isolation is proven by the team-scoped usage endpoint and by
+`/api/admin/prompts/{name}` returning 404 for unknown names. See `PROGRESS.md`.
+
+## Milestone 5 — Caching and observability (done, verified locally)
 
 Scope: exact cache (Redis, fingerprint v2), semantic cache (pgvector HNSW, namespace gate),
 eligibility policy, cache metrics, trace event schema, bounded publisher + Redis Streams, trace
 worker with consumer group, dedupe, XAUTOCLAIM recovery, DLQ, retention, Prometheus metrics for
 all listed families, analytics query endpoints.
 
+- [x] Fingerprint v2 namespace + exact key; namespace equality filter for vectors.
+- [x] Exact cache on Redis with TTL, corrupt-entry disposal, in-memory fallback.
+- [x] Semantic cache on pgvector (HNSW cosine) with threshold, expiry filter and hit counting.
+- [x] Eligibility policy: tools, temperature > 0.3, PII, bypass header, team flag, stream limitation.
+- [x] Entity guard rejects near matches with other numbers, identifiers or negations.
+- [x] Cache metrics by layer and result; hit/miss/bypass counted.
+- [x] Trace event schema (version 1) in shared contracts.
+- [x] Bounded publisher: queue cap, batch, interval, stream `MAXLEN ~`, drop counters.
+- [x] Trace worker: consumer group, validation, idempotent write, DLQ, `XAUTOCLAIM`, trim.
+- [x] Retention, expired semantic rows, expired reservation sweeper in the worker.
+- [x] Analytics endpoints for overview, latency, cache, spend, errors, time series.
+- [x] Trace query API: list with filters, detail with attempts.
+- [x] Output PII redaction before cache write, log and response.
+
 Acceptance: exact and semantic hits occur on safe requests; unsafe lookups bypass; cross-team
 isolation test passes; traces appear in Postgres within 2 s; queue outage does not fail inference;
 dropped-event metric increments when the buffer is full.
+
+Status: verified on 2026-12-25 with 273 passing tests (21 against real Postgres/pgvector and Redis)
+and live checks against a stub provider, including exact hits, traces persisted by the compose
+worker in about 4 s, analytics numbers from real rows, and a Redis outage that left inference at
+200 while the drop counter rose. Semantic hits are verified against pgvector in tests; the live
+check used the exact layer. See `PROGRESS.md`.
 
 ## Milestone 6 — Evaluations
 
@@ -162,7 +199,7 @@ M9 needs M5/M6/M8. M10 needs M7/M8 verified.
 | 21 Dec | M0 planning, approval |
 | 22 Dec | M1 foundation |
 | 23 Dec | M2 gateway + providers |
-| 24 Dec | M3 resilience, M4 governance |
+| 24 Dec | M3 resilience, M4 governance (both done) |
 | 25 Dec | M5 caching/tracing, M6 evaluations |
 | 26 Dec | M7 portal, M8 agent |
 | 27 Dec | M9 hardening, M10 deploy, submission material |
