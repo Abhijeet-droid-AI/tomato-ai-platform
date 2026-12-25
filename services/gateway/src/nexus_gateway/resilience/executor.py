@@ -16,6 +16,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from nexus_common.errors import (
     AllProvidersUnavailableError,
@@ -30,7 +31,12 @@ from nexus_common.metrics import (
     RETRIES_TOTAL,
 )
 from nexus_common.settings import Settings
-from nexus_contracts.provider import NormalizedChatRequest, ProviderCompletion, StreamEvent
+from nexus_contracts.provider import (
+    NormalizedChatRequest,
+    ProviderCompletion,
+    StreamEvent,
+    TokenUsage,
+)
 from nexus_gateway.providers.registry import ProviderRegistry
 from nexus_gateway.resilience.backoff import retry_delay_seconds
 from nexus_gateway.resilience.breaker import STATE_VALUES, BreakerDecision, CircuitBreaker
@@ -56,6 +62,7 @@ class AttemptRecord:
     duration_ms: float
     error_code: str | None = None
     retryable: bool = False
+    started_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,8 @@ class CompletionOutcome:
     attempts: tuple[AttemptRecord, ...] = ()
     retries: int = 0
     fallbacks: int = 0
+    # Usage of the single structured-output repair turn, when one ran (Milestone 4).
+    repair_usage: TokenUsage | None = None
 
 
 @dataclass
@@ -328,6 +337,7 @@ class _Tracker:
                 model_key=candidate.model_key,
                 status="skipped",
                 duration_ms=0.0,
+                started_at=datetime.now(UTC),
             )
         )
 
@@ -339,6 +349,7 @@ class _Tracker:
                 model_key=candidate.model_key,
                 status="success",
                 duration_ms=round(duration_ms, 3),
+                started_at=datetime.now(UTC),
             )
         )
         if self.fallbacks:
@@ -356,6 +367,7 @@ class _Tracker:
                 duration_ms=round(duration_ms, 3),
                 error_code=error.code,
                 retryable=is_retryable(error),
+                started_at=datetime.now(UTC),
             )
         )
 

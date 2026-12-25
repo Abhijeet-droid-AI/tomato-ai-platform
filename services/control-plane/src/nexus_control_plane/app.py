@@ -8,12 +8,17 @@ from nexus_common.lifecycle import ServiceRuntime, make_lifespan
 from nexus_common.logging import configure_logging, get_logger
 from nexus_common.settings import Settings, get_settings
 from nexus_common.web import create_service_app
+from nexus_control_plane.api.analytics import router as analytics_router
+from nexus_control_plane.api.audit import router as audit_router
+from nexus_control_plane.api.auth import router as auth_router
+from nexus_control_plane.api.prompts import router as prompts_router
 from nexus_control_plane.api.system import router as system_router
+from nexus_control_plane.api.traces import router as traces_router
 
 _log = get_logger(__name__)
 
 SERVICE_NAME = "control-plane"
-VERSION = "0.1.0"
+VERSION = "0.5.0"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,6 +36,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=VERSION,
     )
     app.include_router(system_router)
+    app.include_router(auth_router)
+    app.include_router(prompts_router)
+    app.include_router(audit_router)
+    app.include_router(traces_router)
+    app.include_router(analytics_router)
     return app
 
 

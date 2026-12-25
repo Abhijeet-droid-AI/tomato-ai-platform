@@ -59,6 +59,7 @@ class RequestTrace(Base):
     cost_inr: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False, default=Decimal("0"))
     pricing_version: Mapped[int | None] = mapped_column(Integer)
     cache_status: Mapped[str] = mapped_column(String(16), nullable=False, default="miss")
+    cache_layer: Mapped[str | None] = mapped_column(String(16))
     fallback_status: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     guardrail_outcome: Mapped[str | None] = mapped_column(String(32))

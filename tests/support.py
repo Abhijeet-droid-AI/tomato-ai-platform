@@ -14,13 +14,21 @@ from decimal import Decimal
 from fastapi import FastAPI
 from nexus_gateway.app import create_app
 from nexus_gateway.auth import Principal
+from nexus_gateway.cache.service import CacheService, NullCacheService
 from nexus_gateway.catalog import ModelEntry, StaticCatalog
 from nexus_gateway.deps import (
+    get_budget_service,
+    get_cache_service,
     get_catalog,
+    get_guardrail_store,
     get_latency_stats,
     get_policy_store,
     get_principal,
+    get_rate_limiter,
 )
+from nexus_gateway.governance.budget import BudgetService, NoopBudgetService
+from nexus_gateway.governance.ratelimit import AllowAllRateLimiter, RateLimiter
+from nexus_gateway.guardrails.policy import GuardrailConfig, StaticGuardrailStore
 from nexus_gateway.policy_store import StaticPolicyStore, TeamPolicy
 from nexus_gateway.providers.base import BaseProvider
 from nexus_gateway.providers.fake import FakeProvider
@@ -97,6 +105,10 @@ def build_app(
     policy: str = "cheapest",
     fallback_policy: str | None = None,
     latency: Mapping[tuple[str, str], float] | None = None,
+    rate_limiter: RateLimiter | None = None,
+    budget: BudgetService | None = None,
+    guardrails: GuardrailConfig | None = None,
+    cache: CacheService | None = None,
 ) -> FastAPI:
     app = create_app(
         settings,
@@ -109,6 +121,12 @@ def build_app(
         TeamPolicy(policy, fallback_policy)
     )
     app.dependency_overrides[get_latency_stats] = lambda: StaticLatencyStats(latency or {})
+    app.dependency_overrides[get_rate_limiter] = lambda: rate_limiter or AllowAllRateLimiter()
+    app.dependency_overrides[get_budget_service] = lambda: budget or NoopBudgetService()
+    app.dependency_overrides[get_guardrail_store] = lambda: StaticGuardrailStore(
+        guardrails or GuardrailConfig()
+    )
+    app.dependency_overrides[get_cache_service] = lambda: cache or NullCacheService()
     return app
 
 

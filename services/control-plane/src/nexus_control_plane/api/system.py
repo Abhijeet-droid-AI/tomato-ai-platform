@@ -25,9 +25,12 @@ async def system_status(request: Request) -> SystemStatus:
         providers_configured=configured,
         capabilities={
             "gateway": True,
-            "prompts": False,
+            "admin_auth": True,
+            "prompts": True,
             "evaluations": False,
             "semantic_cache": settings.semantic_cache_enabled,
+            "tracing": True,
+            "analytics": True,
             "refund_agent": False,
         },
     )

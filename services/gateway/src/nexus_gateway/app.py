@@ -17,6 +17,7 @@ from nexus_common.settings import Settings, get_settings
 from nexus_common.web import create_service_app
 from nexus_gateway.api.eval import router as eval_router
 from nexus_gateway.api.v1_chat import router as chat_router
+from nexus_gateway.api.v1_usage import router as usage_router
 from nexus_gateway.providers.registry import ProviderRegistry
 from nexus_gateway.resilience.breaker import (
     BreakerConfig,
@@ -24,11 +25,12 @@ from nexus_gateway.resilience.breaker import (
     InMemoryBreaker,
     RedisBreaker,
 )
+from nexus_gateway.tracing.publisher import TracePublisher
 
 _log = get_logger(__name__)
 
 SERVICE_NAME = "gateway"
-VERSION = "0.3.0"
+VERSION = "0.5.0"
 
 
 def create_app(
@@ -51,9 +53,16 @@ def create_app(
                 app.state.breaker = RedisBreaker(
                     runtime.redis, BreakerConfig.from_settings(settings)
                 )
+            publisher: TracePublisher | None = None
+            if runtime.redis is not None:
+                publisher = TracePublisher(runtime.redis, settings)
+                publisher.start()
+                app.state.trace_publisher = publisher
             try:
                 yield
             finally:
+                if publisher is not None:
+                    await publisher.stop()
                 await registry.aclose()
 
     app = create_service_app(
@@ -67,6 +76,7 @@ def create_app(
     app.state.providers = registry
     app.state.breaker = breaker or InMemoryBreaker(BreakerConfig.from_settings(settings))
     app.include_router(chat_router)
+    app.include_router(usage_router)
     app.include_router(eval_router)
 
     if settings.enable_eval_hooks:
