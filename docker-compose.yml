@@ -110,6 +110,35 @@ services:
         condition: service_healthy
     stop_grace_period: 30s
 
+  eval-runner:
+    <<: *python-deps
+    build:
+      context: .
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_DIR: services/eval-runner
+        APP_MODULE: nexus_eval_runner.app:app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus}@postgres:5432/${POSTGRES_DB:-nexus}
+      REDIS_URL: redis://redis:6379/0
+      EVAL_GATEWAY_BASE_URL: http://gateway:8000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EVAL_ENABLED: ${EVAL_ENABLED:-true}
+      EVAL_JUDGE_ENABLED: ${EVAL_JUDGE_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health/live', timeout=2).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    stop_grace_period: 30s
+
   admin-web:
     build:
       context: ./apps/admin-web
