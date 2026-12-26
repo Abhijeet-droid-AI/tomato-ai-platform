@@ -11,6 +11,7 @@ from nexus_common.web import create_service_app
 from nexus_control_plane.api.analytics import router as analytics_router
 from nexus_control_plane.api.audit import router as audit_router
 from nexus_control_plane.api.auth import router as auth_router
+from nexus_control_plane.api.evals import router as evals_router
 from nexus_control_plane.api.prompts import router as prompts_router
 from nexus_control_plane.api.system import router as system_router
 from nexus_control_plane.api.traces import router as traces_router
@@ -18,7 +19,7 @@ from nexus_control_plane.api.traces import router as traces_router
 _log = get_logger(__name__)
 
 SERVICE_NAME = "control-plane"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -39,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(prompts_router)
     app.include_router(audit_router)
+    app.include_router(evals_router)
     app.include_router(traces_router)
     app.include_router(analytics_router)
     return app
