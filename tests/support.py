@@ -24,12 +24,14 @@ from nexus_gateway.deps import (
     get_latency_stats,
     get_policy_store,
     get_principal,
+    get_prompt_resolver,
     get_rate_limiter,
 )
 from nexus_gateway.governance.budget import BudgetService, NoopBudgetService
 from nexus_gateway.governance.ratelimit import AllowAllRateLimiter, RateLimiter
 from nexus_gateway.guardrails.policy import GuardrailConfig, StaticGuardrailStore
 from nexus_gateway.policy_store import StaticPolicyStore, TeamPolicy
+from nexus_gateway.prompts.resolver import NullPromptResolver, PromptResolver
 from nexus_gateway.providers.base import BaseProvider
 from nexus_gateway.providers.fake import FakeProvider
 from nexus_gateway.providers.registry import ProviderRegistry
@@ -109,6 +111,7 @@ def build_app(
     budget: BudgetService | None = None,
     guardrails: GuardrailConfig | None = None,
     cache: CacheService | None = None,
+    prompt_resolver: PromptResolver | None = None,
 ) -> FastAPI:
     app = create_app(
         settings,
@@ -127,6 +130,7 @@ def build_app(
         guardrails or GuardrailConfig()
     )
     app.dependency_overrides[get_cache_service] = lambda: cache or NullCacheService()
+    app.dependency_overrides[get_prompt_resolver] = lambda: prompt_resolver or NullPromptResolver()
     return app
 
 

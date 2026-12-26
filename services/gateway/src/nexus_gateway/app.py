@@ -30,7 +30,7 @@ from nexus_gateway.tracing.publisher import TracePublisher
 _log = get_logger(__name__)
 
 SERVICE_NAME = "gateway"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def create_app(

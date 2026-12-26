@@ -30,6 +30,8 @@ class TraceRecorder:
     api_key_prefix: str | None = None
     correlation_id: str | None = None
     policy: str | None = None
+    prompt_name: str | None = None
+    prompt_version: int | None = None
     selected_provider: str | None = None
     selected_model: str | None = None
     cache_status: CacheStatus = "miss"
@@ -119,6 +121,8 @@ class TraceRecorder:
                 selected_provider=self.selected_provider,
                 selected_model=self.selected_model,
                 routing_policy=self.policy,
+                prompt_name=self.prompt_name,
+                prompt_version=self.prompt_version,
                 started_at=self.started_at,
                 finished_at=finished_at,
                 latency_ms=round(latency_ms, 3),

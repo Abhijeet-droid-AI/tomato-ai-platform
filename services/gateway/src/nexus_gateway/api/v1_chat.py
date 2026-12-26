@@ -49,7 +49,13 @@ from nexus_common.metrics import (
 )
 from nexus_common.money import ZERO_INR, format_inr
 from nexus_common.settings import Settings
-from nexus_contracts.chat import ChatCompletionRequest, FinishReason, ModelCard, ModelList
+from nexus_contracts.chat import (
+    ChatCompletionRequest,
+    ChatMessage,
+    FinishReason,
+    ModelCard,
+    ModelList,
+)
 from nexus_contracts.provider import (
     NormalizedChatRequest,
     ProviderCompletion,
@@ -73,6 +79,7 @@ from nexus_gateway.deps import (
     get_latency_stats,
     get_policy_store,
     get_principal,
+    get_prompt_resolver,
     get_providers,
     get_rate_limiter,
     get_settings_dep,
@@ -95,6 +102,13 @@ from nexus_gateway.guardrails.schema import (
 )
 from nexus_gateway.normalization import normalize
 from nexus_gateway.policy_store import PolicyStore
+from nexus_gateway.prompts.resolver import (
+    PROMPT_HEADER,
+    PROMPT_VARS_HEADER,
+    PromptResolver,
+    ResolvedPrompt,
+    parse_variables,
+)
 from nexus_gateway.providers.base import estimate_tokens
 from nexus_gateway.providers.registry import ProviderRegistry
 from nexus_gateway.resilience.breaker import CircuitBreaker
@@ -127,6 +141,7 @@ _log = get_logger(__name__)
 router = APIRouter(tags=["chat"])
 
 TRACE_HEADER = "x-tomato-trace-id"
+PROMPT_VERSION_HEADER = "x-tomato-prompt-version"
 
 
 @router.post("/v1/chat/completions", response_model=None)
@@ -144,12 +159,18 @@ async def create_chat_completion(
     guardrails: GuardrailStore = Depends(get_guardrail_store),
     cache: CacheService = Depends(get_cache_service),
     trace_publisher: EventPublisher = Depends(get_trace_publisher),
+    prompt_resolver: PromptResolver = Depends(get_prompt_resolver),
 ) -> Response:
     started = time.perf_counter()
     monotonic_started = time.monotonic()
     request_id = str(getattr(request.state, "request_id", ""))
     trace_id = str(getattr(request.state, "trace_id", ""))
     wire = await parse_request_body(request, settings)
+    # Prompt resolution happens before the trace starts and before any spend, so an
+    # unknown prompt never reaches a provider or a budget reservation (D-055).
+    resolved_prompt = await _resolve_prompt(request, wire, prompt_resolver)
+    if resolved_prompt is not None:
+        wire = _apply_prompt(wire, resolved_prompt)
     recorder = TraceRecorder.start(
         trace_id=trace_id,
         request_id=request_id,
@@ -159,8 +180,11 @@ async def create_chat_completion(
         api_key_prefix=principal.api_key_prefix,
         publisher=trace_publisher,
     )
+    if resolved_prompt is not None:
+        recorder.prompt_name = resolved_prompt.name
+        recorder.prompt_version = resolved_prompt.version
     try:
-        return await _handle_request(
+        response = await _handle_request(
             request=request,
             wire=wire,
             principal=principal,
@@ -179,11 +203,15 @@ async def create_chat_completion(
             monotonic_started=monotonic_started,
             request_id=request_id,
             trace_id=trace_id,
+            prompt_reference=resolved_prompt.reference if resolved_prompt is not None else "",
         )
     except NexusError as exc:
         recorder.guardrail_outcome = recorder.guardrail_outcome or _guardrail_label(exc)
         recorder.publish_error(http_status=exc.http_status, error_class=exc.code)
         raise
+    if resolved_prompt is not None:
+        response.headers[PROMPT_VERSION_HEADER] = resolved_prompt.reference
+    return response
 
 
 async def _handle_request(
@@ -206,6 +234,7 @@ async def _handle_request(
     monotonic_started: float,
     request_id: str,
     trace_id: str,
+    prompt_reference: str,
 ) -> Response:
     normalized = normalize(wire)
 
@@ -239,7 +268,12 @@ async def _handle_request(
 
     # 3. Cache lookup. Chaos requests bypass the cache so an injected failure is never
     #    hidden behind a stored answer.
-    cache_key = build_cache_key(normalized, team_id=principal.team_id, policy=team_policy.policy)
+    cache_key = build_cache_key(
+        normalized,
+        team_id=principal.team_id,
+        policy=team_policy.policy,
+        prompt_version=prompt_reference,
+    )
     bypass = request.headers.get(CACHE_BYPASS_HEADER)
     if chaos.active and bypass is None:
         bypass = "bypass"
@@ -1119,6 +1153,27 @@ def _guardrail_label(exc: NexusError) -> str | None:
     if exc.code == "schema_validation_failed":
         return "schema_failed"
     return None
+
+
+async def _resolve_prompt(
+    request: Request, wire: ChatCompletionRequest, resolver: PromptResolver
+) -> ResolvedPrompt | None:
+    del wire
+    reference = request.headers.get(PROMPT_HEADER)
+    variables = parse_variables(request.headers.get(PROMPT_VARS_HEADER))
+    if reference is None:
+        if variables:
+            raise InvalidRequestError(
+                "X-Tomato-Prompt-Vars needs X-Tomato-Prompt", param=PROMPT_HEADER
+            )
+        return None
+    return await resolver.resolve(reference, variables)
+
+
+def _apply_prompt(wire: ChatCompletionRequest, prompt: ResolvedPrompt) -> ChatCompletionRequest:
+    """Prepend the rendered system prompt. The user's messages are left untouched."""
+    system = ChatMessage(role="system", content=prompt.system_text)
+    return wire.model_copy(update={"messages": [system, *wire.messages]})
 
 
 def _estimate_input_tokens(request: NormalizedChatRequest) -> int:

@@ -25,6 +25,7 @@ from nexus_gateway.governance.ratelimit import (
 )
 from nexus_gateway.guardrails.policy import DbGuardrailStore, GuardrailStore
 from nexus_gateway.policy_store import DbPolicyStore, PolicyStore
+from nexus_gateway.prompts.resolver import DbPromptResolver, NullPromptResolver, PromptResolver
 from nexus_gateway.providers.registry import ProviderRegistry
 from nexus_gateway.resilience.breaker import CircuitBreaker
 from nexus_gateway.routing.stats import DbLatencyStats, LatencyStats
@@ -145,6 +146,20 @@ def get_cache_service(request: Request) -> CacheService:
     )
     request.app.state.cache_service = service
     return service
+
+
+def get_prompt_resolver(request: Request) -> PromptResolver:
+    existing: PromptResolver | None = getattr(request.app.state, "prompt_resolver", None)
+    if existing is not None:
+        return existing
+    if getattr(request.app.state, "runtime", None) is None:
+        return NullPromptResolver()
+    runtime = get_runtime(request)
+    if runtime.session_factory is None:
+        return NullPromptResolver()
+    resolver: PromptResolver = DbPromptResolver(runtime.session_factory)
+    request.app.state.prompt_resolver = resolver
+    return resolver
 
 
 def get_trace_publisher(request: Request) -> EventPublisher:
