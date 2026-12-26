@@ -120,6 +120,20 @@ class Settings(BaseSettings):
     trace_retention_days: int = 30
     trace_stream_maxlen: int = 200_000
 
+    # evaluations
+    eval_enabled: bool = True
+    eval_poll_interval_seconds: Annotated[float, Field(gt=0.0)] = 5.0
+    eval_concurrency: Annotated[int, Field(gt=0, le=32)] = 4
+    eval_gateway_base_url: str = "http://127.0.0.1:8000"
+    eval_gateway_timeout_seconds: Annotated[float, Field(gt=0.0)] = 120.0
+    eval_run_max_cost_inr: Decimal = Decimal("25")
+    eval_judge_enabled: bool = False
+    eval_judge_model: str = "gpt-4o-mini"
+    eval_dataset_path: str = "datasets/refund_resolution_v1.jsonl"
+    eval_team_slug: str = "internal-evals"
+    eval_team_budget_inr: Decimal = Decimal("500")
+    eval_stale_run_minutes: Annotated[int, Field(gt=0)] = 30
+
     # admin bootstrap
     admin_bootstrap_email: str = "admin@tomato.local"
     admin_bootstrap_password: str = ""

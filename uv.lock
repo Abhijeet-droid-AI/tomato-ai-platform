@@ -8,6 +8,7 @@ members = [
     "nexus-contracts",
     "nexus-control-plane",
     "nexus-database",
+    "nexus-eval-runner",
     "nexus-gateway",
     "nexus-trace-worker",
     "tomato-nexus",
@@ -657,6 +658,31 @@ requires-dist = [
     { name = "nexus-common", editable = "packages/common" },
     { name = "pgvector", specifier = ">=0.3.6" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+]
+
+[[package]]
+name = "nexus-eval-runner"
+version = "0.1.0"
+source = { editable = "services/eval-runner" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "nexus-common" },
+    { name = "nexus-contracts" },
+    { name = "nexus-database" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "nexus-common", editable = "packages/common" },
+    { name = "nexus-contracts", editable = "packages/shared-contracts" },
+    { name = "nexus-database", editable = "packages/database" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 
 [[package]]
