@@ -2,9 +2,65 @@
 
 ## Current milestone
 
-**Milestone 5 — Caching and observability.** Status: complete and verified locally against real
-Postgres (pgvector) and Redis, with a stub provider. Real OpenAI/Gemini calls are still blocked on
-missing API keys. Milestone 6 (evaluations) is next.
+**Milestone 6 — Evaluations.** Status: complete and verified locally against real Postgres and a
+real gateway process. The 2x2 matrix, the runner, the deterministic scorers and the comparison API
+work end to end with a scripted provider. The real-provider 2x2 run is `BLOCKED` on missing
+`OPENAI_API_KEY` and `GEMINI_API_KEY`; the runner reports those runs as `blocked`, not as a result.
+
+## Milestone 6 evidence (commands run 2026-12-25, output observed)
+
+| Check | Command | Output observed |
+|---|---|---|
+| Lint | `uv run ruff check .` | `All checks passed!` |
+| Format | `uv run ruff format --check .` | `181 files already formatted` |
+| Types | `uv run mypy` | `Success: no issues found in 166 source files` |
+| Full suite | `uv run pytest -q` | `320 passed, 4 skipped` (4 skipped = real-provider tests, no keys) |
+| Eval API | `uv run pytest -q tests/integration/test_eval_api.py -m integration` | `8 passed` |
+| Runner pipeline | `uv run pytest -q tests/integration/test_eval_runner_pipeline.py -m integration` | `2 passed` |
+| Dataset guard | `uv run pytest -q tests/unit/test_eval_dataset.py` | `4 passed` (48 cases, 12 categories) |
+| Seed | `uv run python scripts/seed.py` (twice) | `seed_complete ... eval_cases=48`; rows after the second run: 48 cases, 2 prompt versions, 1 prompt |
+| Live dataset API | `curl :8101/api/admin/eval/datasets` | `dataset refund-resolution v 1 cases 48 categories 12` |
+| Live matrix | `POST :8101/api/admin/eval/runs` with 2 prompt versions x 2 providers | `status=201`, 4 runs: v1/v2 x openai `gpt-4o-mini` / gemini `gemini-2.0-flash`, all `queued` |
+| Live runner | wait 12 s, `GET :8101/api/admin/eval/runs` | all 4 runs `blocked` with `openai_api_key_missing` / `gemini_api_key_missing` |
+| Live comparison | `GET :8101/api/admin/eval/compare?run_ids=...` | 4 runs listed, `best_accuracy_run_id` null (no completed run, no invented number) |
+| Live prompt resolution | local gateway + OpenAI-shaped stub, `X-Tomato-Prompt: refund-resolution:2` | `200`, response header `x-tomato-prompt-version: refund-resolution@2` |
+| Live bad prompt | `X-Tomato-Prompt: no-such-prompt` | `400 invalid_request`, `param=x-tomato-prompt`, message `Prompt not found: no-such-prompt` |
+
+## Milestone 6 completed
+
+- Dataset: `datasets/refund_resolution_v1.jsonl`, 48 cases over 12 categories (within window,
+  outside window, damaged, wrong item, missing item, late delivery, duplicate, final sale, digital
+  goods, high value, partial refund, needs human review), each with a decision, an amount and a
+  reason code. Seeded as `refund-resolution` v1 with 48 `eval_cases` rows, idempotently.
+- Prompts: `refund-resolution` v1 (naive baseline) and v2 (policy-explicit with the reason codes),
+  both immutable, v1 promoted in the seed.
+- Gateway prompt resolution: `X-Tomato-Prompt: name[:version]` plus `X-Tomato-Prompt-Vars` (JSON
+  scalars). The rendered system template is prepended as one system message, the response carries
+  `x-tomato-prompt-version`, the trace stores prompt name and version, and the resolved version is
+  part of the cache namespace. Errors are `400 invalid_request` before any spend.
+- Eval runner service (`services/eval-runner`): claims one queued run with `FOR UPDATE SKIP LOCKED`,
+  mints and rotates its own gateway key, executes cases through `/v1/chat/completions` with the
+  cache bypassed, bounds concurrency, stops at a cost cap or a cancel request, and writes results
+  and a summary. Stale runs from a dead process are marked failed at start.
+- Deterministic scorers: JSON schema, decision, amount (1 paisa tolerance), reason code, optional
+  tool selection and a PII echo check; every case yields a pass/fail and a 0..1 score, plus latency
+  and cost in INR from the pricing table. Summary adds per-category accuracy and p50/p95 latency.
+- Optional LLM judge, off by default, always labelled in the stored scores.
+- Control-plane eval API: datasets and cases, matrix run creation (`dataset_version_id`,
+  `prompt_name`, optional `prompt_versions`, `providers`, `model_overrides`), list, detail with
+  results, cancel with audit, and comparison with best accuracy / lowest cost / lowest latency.
+- Compose service `eval-runner`, settings for polling, concurrency, cost cap, judge and dataset path.
+
+## Milestone 6 known gaps
+
+- The real 2x2 run (v1/v2 x OpenAI/Gemini) is not executed: no provider keys. The live check shows
+  the runner marking all four runs `blocked` with a reason, which is the specified behaviour.
+- Evaluation accuracy is only demonstrated against a scripted provider in tests. It says the
+  pipeline and the scorers work; it does not say V2 beats V1 on a real model.
+- The comparison UI is Milestone 7. The API is ready.
+- The judge hook has no live call in this milestone; only the disabled and labelled paths are tested.
+- A run is executed by one process at a time, but there is no global queue fairness: the runner
+  takes the oldest queued run.
 
 ## Milestone 5 evidence (commands run 2026-12-25, output observed)
 
@@ -267,11 +323,11 @@ healthy, portal and admin status 200, `/metrics` 404 at the edge, Next.js build 
 
 ## In progress
 
-- Nothing. Milestone 5 is complete and verified; Milestone 6 has not started.
+- Nothing. Milestone 6 is complete and verified; Milestone 7 has not started.
 
 ## Pending
 
-Milestone 6 onward; see `IMPLEMENTATION_PLAN.md`.
+Milestone 7 onward; see `IMPLEMENTATION_PLAN.md`.
 
 ## Known bugs / gaps
 
@@ -294,9 +350,10 @@ Milestone 6 onward; see `IMPLEMENTATION_PLAN.md`.
 
 ## Next actions
 
-1. Milestone 6: refund dataset (>= 40 cases, 12 categories), eval runner, deterministic scorers,
-   2x2 matrix, comparison API, prompt resolution in the gateway.
-2. Run the real-provider tests once keys exist, then re-run the governance and cache checks against
+1. Human review of Milestone 6, then Milestone 7 (admin portal) on approval.
+2. Add `OPENAI_API_KEY` and `GEMINI_API_KEY`, then repeat the 2x2 run and record the real accuracy,
+   latency and cost per run in this file.
+3. Run the real-provider tests once keys exist, then re-run the governance and cache checks against
    a real provider.
-3. Optional: install `sentence-transformers` (about 90 MB model) to move the semantic cache from
+4. Optional: install `sentence-transformers` (about 90 MB model) to move the semantic cache from
    the hashing fallback to `all-MiniLM-L6-v2`.

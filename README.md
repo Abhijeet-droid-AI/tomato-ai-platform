@@ -6,10 +6,10 @@ Tomato Nexus is an internal AI infrastructure platform. It puts one OpenAI-compa
 of OpenAI and Google Gemini, with central routing, failover, budgets, rate limits, PII protection,
 prompt versioning, evaluations and observability.
 
-> **Status: Milestone 5 (caching and observability).** The OpenAI-compatible gateway, routing and
-> resilience, governance and guardrails, the two-layer cache, the asynchronous trace pipeline and the
-> admin analytics APIs work and are covered by tests. The admin portal pages and the evaluation
-> framework arrive in Milestones 6–7. Real-provider calls need keys in `.env`.
+> **Status: Milestone 6 (evaluations).** The OpenAI-compatible gateway, routing and resilience,
+> governance and guardrails, the two-layer cache, the asynchronous trace pipeline, the admin
+> analytics APIs and the evaluation framework work and are covered by tests. The admin portal pages
+> arrive in Milestone 7. Real-provider calls and the real 2x2 evaluation run need keys in `.env`.
 
 ## What works today
 
@@ -166,7 +166,12 @@ docs/                    architecture, database, API contracts, ADRs, planning
 - Real OpenAI and Gemini calls need `OPENAI_API_KEY` and `GEMINI_API_KEY`. Without them the gateway
   returns `503 all_providers_unavailable`; the tests use fake and stub providers instead.
 - Only text content parts are supported. Image parts and `n > 1` return `400 unsupported_feature`.
-- Evaluations, the refund agent and the admin portal screens are not built yet.
+- Evaluations: a 48-case, 12-category refund dataset, refund prompt V1/V2, prompt resolution in the
+  gateway (`X-Tomato-Prompt`), an eval runner that calls the gateway with the cache bypassed,
+  deterministic scorers and a comparison API. A run is `blocked` with a reason when a provider key
+  is missing. The real 2x2 run needs `OPENAI_API_KEY` and `GEMINI_API_KEY`; the admin evaluation
+  page is Milestone 7.
+- The refund agent and the admin portal screens are not built yet.
 
 ## License
 

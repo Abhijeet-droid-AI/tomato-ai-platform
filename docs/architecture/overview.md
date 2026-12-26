@@ -69,7 +69,7 @@ services/gateway/      api/ (routes), auth, ratelimit, budget, guardrails, promp
                        cache, routing, providers/{openai,gemini,fake}, tracing, telemetry
 services/control-plane/api/ (admin routes), auth, services (teams, keys, prompts, evals)
 services/trace-worker/ consumer, validator, writer, dlq
-services/eval-runner/  runner, scorers, dataset loader
+services/eval-runner/  runner (claim + execute), scorers, judge, pricing, service key
 apps/refund-agent/     api, agent loop, tools, policy engine, models
 apps/admin-web/        app/ (routes), components/, lib/api
 ```

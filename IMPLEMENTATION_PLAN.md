@@ -142,14 +142,30 @@ worker in about 4 s, analytics numbers from real rows, and a Redis outage that l
 200 while the drop counter rose. Semantic hits are verified against pgvector in tests; the live
 check used the exact layer. See `PROGRESS.md`.
 
-## Milestone 6 — Evaluations
+## Milestone 6 — Evaluations (done; real 2×2 blocked on keys)
 
 Scope: datasets (refund resolution, ≥40 cases, 12 categories), eval runner worker, deterministic
 scorers (exact match, tool selection, outcome, schema, guardrail, latency, cost), LLM-judge hook
 (optional, labeled), 2×2 matrix execution, results persistence, comparison API.
 
+- [x] Refund dataset: 48 cases, 12 categories, decision + amount + reason code per case.
+- [x] Seeded dataset version, cases and refund prompt V1 (naive) and V2 (policy-explicit).
+- [x] Gateway prompt resolution via `X-Tomato-Prompt` header, variables, trace and cache namespace.
+- [x] Eval runner service with claim, bounded concurrency, cache bypass and cost cap.
+- [x] Deterministic scorers: schema, decision, amount, reason code, tools, PII echo, latency, cost.
+- [x] Optional LLM judge, off by default and always labelled.
+- [x] 2×2 matrix creation from the control plane, cancel, list, detail and comparison API.
+- [x] Results and summaries persisted in `eval_runs` and `eval_results`.
+- [x] Missing credential marks a run `blocked` with a reason; no score is invented.
+- [ ] Real 2×2 run with OpenAI and Gemini (blocked: no API keys).
+
 Acceptance: 4 runs (V1/V2 × OpenAI/Gemini) complete with measured accuracy/latency/cost; missing
 credentials mark the run `blocked`, not fake.
+
+Status: verified on 2026-12-26 with 320 passing tests (10 against real Postgres) and live checks
+against the compose stack. The matrix, runner, scorers, prompt resolution and comparison API are
+observed working. The four live runs were marked `blocked` because no provider key is configured,
+which is the specified behaviour; the real accuracy comparison is still `BLOCKED`. See `PROGRESS.md`.
 
 ## Milestone 7 — Admin portal
 

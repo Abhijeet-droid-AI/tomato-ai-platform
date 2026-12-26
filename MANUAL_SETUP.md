@@ -252,10 +252,29 @@ semantic-cache tests and record which backend was active.
 Alembic: Milestone 5 adds one migration (`request_traces.cache_layer`). Run `make migrate` or
 `uv run alembic -c packages/database/alembic.ini upgrade head` after pulling the code.
 
+## 6b. Real 2×2 evaluation run (Milestone 6)
+
+Only you can do this, because it needs paid provider keys.
+
+1. Put `OPENAI_API_KEY` and `GEMINI_API_KEY` in `.env`.
+2. Recreate the services that read keys:
+   `docker compose up -d --force-recreate gateway eval-runner`
+3. Log in to the admin API on `http://127.0.0.1:8101`, then read the dataset id:
+   `GET /api/admin/eval/datasets` and take the id of the `refund-resolution` version 1.
+4. Create the matrix:
+   `POST /api/admin/eval/runs` with
+   `{"dataset_version_id": "<id>", "prompt_name": "refund-resolution", "providers": ["openai", "gemini"]}`
+5. The runner picks up the 4 runs. Watch them with `GET /api/admin/eval/runs`, then read
+   `GET /api/admin/eval/compare?run_ids=<id,id,id,id>`.
+6. Send me the four summaries (accuracy, average latency, total cost in INR). I will record them in
+   `PROGRESS.md` as the real EV-05 evidence. Without keys the runs stay `blocked`, which is honest
+   but is not a comparison result.
+
 ## 7. Short checklist
 
 - [ ] `OPENAI_API_KEY` added to `.env`
 - [ ] `GEMINI_API_KEY` added to `.env`
+- [ ] Real 2×2 evaluation run started, its four summaries sent to me (section 6b)
 - [ ] `ENABLE_EVAL_HOOKS=true` where evaluation traffic must work
 - [ ] Real-provider tests run and their result passed to me
 - [ ] GitHub Actions enabled, write permission granted, `main` protected

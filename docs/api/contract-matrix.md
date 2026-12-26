@@ -38,7 +38,7 @@ rejected with `400 unknown_parameter` (strict schema) — documented in README.
 
 | ID | Header / field | Purpose |
 |---|---|---|
-| G-X1 | `X-Tomato-Prompt: <prompt_name>[:<version>]` | Resolve a registered prompt; template becomes the system message prefix. Response gets `x_tomato.prompt_version` |
+| G-X1 | `X-Tomato-Prompt: <prompt_name>[:<version>]` | **implemented (M6)**: resolves a registered prompt, renders `system_template` with `X-Tomato-Prompt-Vars` (JSON scalars) and prepends it as one system message. Response header `x-tomato-prompt-version: name@N`; trace stores prompt name and version; the version is part of the cache namespace. Unknown prompt/version/variable → `400 invalid_request` (`param=x-tomato-prompt`) |
 | G-X2 | `X-Tomato-Cache: bypass` | **implemented (M5)**: force cache bypass (`bypass`, `off`, `no`, `0`, `false`). A request with an active chaos header is also bypassed |
 | G-X3 | `X-Tomato-Policy: cheapest\|fastest\|best_quality` | Override the team routing policy for this request (admin/playground) |
 | G-X4 | `X-Tomato-Structured-Repair: off` | Disable automatic repair (testing) |
@@ -92,12 +92,12 @@ return `{items, total, page, page_size}`.
 | Prompts | `POST /api/admin/prompts/{name}/rollback` | admin+ | **implemented (M4)**: swaps to `previous_version_id`; 409 when there is no history |
 | Prompts | `GET /api/admin/prompts/{name}/compare?from=&to=` | viewer+ | planned (M7) |
 | Prompts | `POST /api/admin/prompts/{name}/preview` | admin+ | planned (M7) |
-| Evals | `GET /api/admin/eval/datasets` | viewer+ | datasets + versions + case counts |
-| Evals | `GET /api/admin/eval/datasets/{version_id}/cases` | viewer+ | cases |
-| Evals | `POST /api/admin/eval/runs` | admin+ | `{dataset_version_id, prompt_version_ids[], providers[], model_overrides?}` → queued runs |
-| Evals | `GET /api/admin/eval/runs` / `GET /api/admin/eval/runs/{id}` | viewer+ | status, progress, summary |
-| Evals | `GET /api/admin/eval/compare?run_ids=a,b,c` | viewer+ | metric matrix |
-| Evals | `POST /api/admin/eval/runs/{id}/cancel` | admin+ | cancel |
+| Evals | `GET /api/admin/eval/datasets` | viewer+ | **implemented (M6)**: datasets with versions, case counts and category counts |
+| Evals | `GET /api/admin/eval/datasets/{version_id}/cases` | viewer+ | **implemented (M6)**: cases ordered by name; 404 for an unknown version |
+| Evals | `POST /api/admin/eval/runs` | admin+ | **implemented (M6)**: `{dataset_version_id, prompt_name, prompt_versions?, providers?, model_overrides?}` → one queued run per prompt version x provider (the 2x2 matrix is one call); audited |
+| Evals | `GET /api/admin/eval/runs` / `GET /api/admin/eval/runs/{id}` | viewer+ | **implemented (M6)**: status, progress (`cases_done`/`cases_total`), blocked reason and summary; the detail adds per-case scores |
+| Evals | `GET /api/admin/eval/compare?run_ids=a,b,c` | viewer+ | **implemented (M6)**: per-run summary, labels, best accuracy / lowest cost / lowest latency among completed runs |
+| Evals | `POST /api/admin/eval/runs/{id}/cancel` | admin+ | **implemented (M6)**: marks the run cancelled and audits it; 409 when it already finished |
 | Traces | `GET /api/admin/traces` | viewer+ | **implemented (M5)**: filters `team_id, provider, cache_status, error_only`, `limit` 1–200, `offset`; newest first |
 | Traces | `GET /api/admin/traces/{trace_id}` | viewer+ | **implemented (M5)**: trace + attempts; 404 when unknown |
 | Analytics | `GET /api/admin/analytics/overview?hours=` | viewer+ | **implemented (M5)**: requests, success rate, fallbacks, retries, cache hits, p50/p95/p99, tokens, spend INR |

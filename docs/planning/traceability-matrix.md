@@ -93,20 +93,20 @@ the actual path when the milestone lands.
 
 | ID | Requirement | Impl | Test | Status |
 |---|---|---|---|---|
-| PR-01 | Create prompt, immutable versions, drafts | `control-plane/prompts.py` | integration | NOT_STARTED |
-| PR-02 | Production alias, atomic promotion, rollback | `control-plane/prompts.py` | integration | NOT_STARTED |
-| PR-03 | Variables validation, preview, compare, history | `shared-contracts/prompt.py` | unit | NOT_STARTED |
-| PR-04 | Safe rendering (no expressions) | `packages/common/templating.py` | unit | NOT_STARTED |
-| PR-05 | Gateway prompt reference, backward compatible | `gateway/prompts/resolver.py` | contract | NOT_STARTED |
-| PR-06 | Cache invalidation on promotion | `prompts.cache_namespace_version` | integration | NOT_STARTED |
-| PR-07 | Seeded refund prompt V1 + V2 | `scripts/seed.py` | seed check | NOT_STARTED |
-| EV-01 | Datasets with versioning and cases | `database` + `control-plane` | integration | NOT_STARTED |
-| EV-02 | 12 categories refund dataset ≥40 cases | `datasets/` | seed check | NOT_STARTED |
-| EV-03 | Runner: comparison matrix via gateway, cache off | `services/eval-runner` | integration | NOT_STARTED |
-| EV-04 | Deterministic scoring + metrics recorded | `eval-runner/scorers.py` | unit | NOT_STARTED |
-| EV-05 | 2×2 matrix actually executed with real providers | `eval-runner` | observed run | BLOCKED (no keys) |
-| EV-06 | Blocked status when credential missing | `eval-runner` | unit | NOT_STARTED |
-| EV-07 | Comparison dashboard | `admin-web/app/evaluations` | Playwright | NOT_STARTED |
+| PR-01 | Create prompt, immutable versions, drafts | `nexus_control_plane/api/prompts.py` | `tests/integration/test_admin_api.py` | VERIFIED |
+| PR-02 | Production alias, atomic promotion, rollback | `nexus_control_plane/api/prompts.py` | `tests/integration/test_admin_api.py` | VERIFIED |
+| PR-03 | Variables validation, preview, compare, history | `nexus_contracts/evals.py`, `nexus_common/prompt_template.py` | `tests/unit/test_prompt_template.py`, `tests/unit/test_prompt_resolver.py` | VERIFIED for variables and validation; prompt preview/compare UI is M7 |
+| PR-04 | Safe rendering (no expressions) | `nexus_common/prompt_template.py` | `tests/unit/test_prompt_template.py` | VERIFIED |
+| PR-05 | Gateway prompt reference, backward compatible | `nexus_gateway/prompts/resolver.py`, `api/v1_chat.py` | `tests/unit/test_prompt_pipeline.py`, live check | VERIFIED |
+| PR-06 | Cache invalidation on promotion | `prompts.cache_namespace_version` in `cache/fingerprint.py` | `tests/unit/test_cache_fingerprint.py`, `tests/integration/test_admin_api.py` | VERIFIED |
+| PR-07 | Seeded refund prompt V1 + V2 | `scripts/seed.py` | `tests/unit/test_eval_dataset.py`, seed run (2 versions) | VERIFIED |
+| EV-01 | Datasets with versioning and cases | `nexus_contracts/evals.py`, `scripts/seed.py`, `control-plane/api/evals.py` | `tests/integration/test_eval_api.py` | VERIFIED |
+| EV-02 | 12 categories refund dataset ≥40 cases | `datasets/refund_resolution_v1.jsonl` | `tests/unit/test_eval_dataset.py` (48 cases, 12 categories) | VERIFIED |
+| EV-03 | Runner: comparison matrix via gateway, cache off | `services/eval-runner` | `tests/integration/test_eval_runner_pipeline.py` | VERIFIED |
+| EV-04 | Deterministic scoring + metrics recorded | `nexus_eval_runner/scorers.py` | `tests/unit/test_eval_scorers.py` | VERIFIED |
+| EV-05 | 2×2 matrix actually executed with real providers | `nexus_eval_runner/runner.py` | live run | BLOCKED (no provider keys; live runs marked `blocked`) |
+| EV-06 | Blocked status when credential missing | `nexus_eval_runner/runner.py` | `tests/unit/test_eval_runner.py`, `tests/integration/test_eval_runner_pipeline.py`, live check | VERIFIED |
+| EV-07 | Comparison dashboard | `admin-web/app/evaluations` | Playwright | NOT_STARTED (M7; API ready) |
 
 ## Observability — 10 pts
 
